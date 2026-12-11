@@ -1,0 +1,2 @@
+CREATE TABLE identity_codes(id UUID PRIMARY KEY,account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,purpose TEXT NOT NULL CHECK(purpose IN('verify_email','reset_password')),code_hash TEXT NOT NULL UNIQUE,expires_at TIMESTAMPTZ NOT NULL,consumed_at TIMESTAMPTZ,created_at TIMESTAMPTZ NOT NULL);
+CREATE INDEX identity_codes_account_purpose_idx ON identity_codes(account_id,purpose,expires_at);

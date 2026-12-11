@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, Text, TextInput, TouchableOpacity, View , Ionicons } from '../../theme/themed-native';
 import {
   Card,
   ConfirmModalOverlay,
@@ -11,10 +10,8 @@ import {
   MiniBarChart,
   PillBadge,
   PrimaryButton,
-  ProgressBar,
   ScreenShell,
   SecondaryButton,
-  SectionHeader,
   SegmentedTabs,
   SelectField,
   StatTile,
@@ -23,31 +20,31 @@ import {
 import { useNav } from '../../navigation/NavigationContext';
 import { COLORS, RADII, SPACING } from '../../theme/tokens';
 import { U10GroupsListScreen } from './CoreScreens';
+import { api, type GroupPost, type StudyGroup } from '../../services/api';
 
 // 31. Tạo nhóm mới
 export const U31CreateGroupScreen: React.FC = () => {
-  const { navigate, showToast } = useNav();
+  const { navigate, showToast,setSelectedGroupId } = useNav();
   const [joinRule, setJoinRule] = useState('Cần duyệt');
+  const [name,setName]=useState('');const [description,setDescription]=useState('');const [busy,setBusy]=useState(false);
   return (
     <ScreenShell
       title="Tạo nhóm mới"
       footer={
         <PrimaryButton
-          title="Tạo nhóm"
-          onPress={() => {
-            showToast('Đã tạo nhóm mới');
-            navigate('u32_invite_members');
-          }}
+          title={busy?'Đang tạo...':'Tạo nhóm'}
+          onPress={async()=>{try{setBusy(true);const group=await api.groups.create({name,description});setSelectedGroupId(group.id);showToast('Đã tạo nhóm mới');navigate('u32_invite_members')}catch{showToast('Không tạo được nhóm. Kiểm tra tên nhóm.')}finally{setBusy(false)}}}
         />
       }
     >
-      <InputField label="Tên nhóm" defaultValue="Đồ án Cơ sở dữ liệu" icon="people-outline" />
+      <InputField label="Tên nhóm" value={name} onChangeText={setName} icon="people-outline" />
       <SelectField label="Môn học" value="Cơ sở dữ liệu (IT2031)" icon="book-outline" />
       <InputField label="Hạn chính" defaultValue="30/11/2026" icon="calendar-outline" />
       <InputField
         label="Mô tả"
         multiline
-        defaultValue="Thiết kế và triển khai CSDL cho hệ thống quản lý"
+        value={description}
+        onChangeText={setDescription}
       />
       <Text style={styles.label}>Quyền tham gia</Text>
       <SegmentedTabs items={['Cần duyệt', 'Mở cho mọi người']} active={joinRule} onChange={setJoinRule} />
@@ -57,19 +54,24 @@ export const U31CreateGroupScreen: React.FC = () => {
 
 // 32. Mời thành viên
 export const U32InviteMembersScreen: React.FC = () => {
-  const { showToast } = useNav();
+  const { showToast,selectedGroupId } = useNav();
+  const [group,setGroup]=useState<StudyGroup|null>(null);const [error,setError]=useState('');
+  const [email,setEmail]=useState('');const [busy,setBusy]=useState(false);const [invitationStatus,setInvitationStatus]=useState('');
+  useEffect(()=>{if(!selectedGroupId)return;let active=true;api.groups.get(selectedGroupId).then(result=>{if(active)setGroup(result)}).catch(()=>{if(active)setError('Không tải được mã nhóm.')});return()=>{active=false}},[selectedGroupId]);
   return (
     <ScreenShell
       title="Mời thành viên"
       footer={
         <PrimaryButton
-          title="Gửi lời mời"
+          title={busy?'Đang ghi nhận...':'Gửi lời mời'}
           icon="send-outline"
-          onPress={() => showToast('Đã gửi lời mời qua email')}
+          onPress={async()=>{if(!selectedGroupId||busy)return;try{setBusy(true);setError('');const invitation=await api.groups.invite(selectedGroupId,email.trim());setInvitationStatus(`Đã ghi nhận lời mời ${invitation.email} (${invitation.status}). Hãy chia sẻ mã nhóm qua kênh liên lạc của bạn.`);setEmail('');showToast('Đã ghi nhận lời mời')}catch{setError('Không ghi nhận được lời mời. Kiểm tra địa chỉ email và quyền thành viên.')}finally{setBusy(false)}}}
         />
       }
     >
-      <IllustrationCard icon="qr-code-outline" title="Mã QR nhóm SM-892" />
+      {!!error&&<Text>{error}</Text>}
+      {!!invitationStatus&&<Text>{invitationStatus}</Text>}
+      <IllustrationCard icon="qr-code-outline" title={`Mã nhóm ${group?.inviteCode||'Đang tải...'}`} />
 
       <Card tone="amber">
         <View style={styles.rowBetween}>
@@ -77,10 +79,10 @@ export const U32InviteMembersScreen: React.FC = () => {
             <Ionicons name="people-outline" size={20} color={COLORS.warning} />
             <View>
               <Text style={styles.rowTitle}>Mã nhóm</Text>
-              <Text style={styles.rowSub}>SM-892 · Hết hạn sau 7 ngày</Text>
+              <Text style={styles.rowSub}>{group?.inviteCode||'Đang tải...'}</Text>
             </View>
           </View>
-          <TouchableOpacity onPress={() => showToast('Đã sao chép mã SM-892')}>
+          <TouchableOpacity onPress={() => showToast(group?.inviteCode||'Chưa có mã nhóm')}>
             <PillBadge label="Sao chép" tone="blue" />
           </TouchableOpacity>
         </View>
@@ -90,26 +92,28 @@ export const U32InviteMembersScreen: React.FC = () => {
         title="Chia sẻ liên kết mời"
         icon="share-social-outline"
         style={{ marginBottom: SPACING.md }}
-        onPress={() => showToast('Đã sao chép liên kết mời')}
+        onPress={() => showToast(group?.inviteCode||'Chưa có mã nhóm')}
       />
 
-      <InputField label="Mời qua email" defaultValue="email@vku.udn.vn" icon="mail-outline" />
+      <InputField label="Mời qua email" placeholder="email@example.com" icon="mail-outline" value={email} onChangeText={setEmail} />
     </ScreenShell>
   );
 };
 
 // 33. Cài đặt nhóm
 export const U33GroupSettingsScreen: React.FC = () => {
-  const { navigate, showToast } = useNav();
+  const { navigate, showToast,selectedGroupId } = useNav();
+  const [group,setGroup]=useState<StudyGroup|null>(null);const [name,setName]=useState('');const [description,setDescription]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  useEffect(()=>{if(!selectedGroupId)return;let active=true;api.groups.get(selectedGroupId).then(result=>{if(active){setGroup(result);setName(result.name);setDescription(result.description)}}).catch(()=>{if(active)setError('Không tải được nhóm.')});return()=>{active=false}},[selectedGroupId]);
   return (
     <ScreenShell
       title="Cài đặt nhóm"
       footer={
         <View style={{ gap: 10 }}>
           <PrimaryButton
-            title="Lưu thay đổi"
+            title={busy?'Đang lưu...':'Lưu thay đổi'}
             icon="checkmark"
-            onPress={() => showToast('Đã lưu cài đặt nhóm')}
+            onPress={async()=>{if(!group)return;try{setBusy(true);await api.groups.update(group.id,{name,description});showToast('Đã lưu cài đặt nhóm')}catch{showToast('Không lưu được nhóm hoặc bạn không có quyền.')}finally{setBusy(false)}}}
           />
           <DangerOutlineButton
             title="Rời nhóm"
@@ -118,8 +122,9 @@ export const U33GroupSettingsScreen: React.FC = () => {
         </View>
       }
     >
-      <InputField label="Tên nhóm" defaultValue="Đồ án UX/UI · SM-892" icon="people-outline" />
-      <InputField label="Hạn chính" defaultValue="15/10/2026" icon="calendar-outline" />
+      {!!error&&<Text>{error}</Text>}
+      <InputField label="Tên nhóm" value={name} onChangeText={setName} icon="people-outline" />
+      <InputField label="Mô tả" value={description} onChangeText={setDescription} icon="calendar-outline" />
       <Card>
         <ToggleRow icon="notifications-outline" title="Thông báo nhóm" defaultValue />
         <ToggleRow
@@ -149,27 +154,26 @@ export const U33GroupSettingsScreen: React.FC = () => {
 
 // 34. Hoạt động nhóm
 export const U34GroupActivityScreen: React.FC = () => {
+  const { selectedGroupId,showToast } = useNav();
   const [tab, setTab] = useState('Tất cả');
-  const activities = [
-    { title: 'Quốc Triệu nộp bản nháp Prototype', time: '5 phút trước', icon: 'cloud-upload-outline' as const, tone: 'default' as const },
-    { title: 'Văn Cầm hoàn thành Persona', time: '1 giờ trước', icon: 'checkmark-circle-outline' as const, tone: 'green' as const },
-    { title: 'Danh Linh bình luận Sitemap', time: 'Hôm qua · 20:15', icon: 'chatbubble-outline' as const, tone: 'default' as const },
-    { title: 'Hoàng Nguyên được giao Dựng wireframe Home', time: '2 ngày trước', icon: 'person-outline' as const, tone: 'default' as const },
-    { title: 'Minh Nghĩa tải lên Slide đề cương.pdf', time: '3 ngày trước', icon: 'document-text-outline' as const, tone: 'default' as const },
-  ];
+  const [activities,setActivities]=useState<GroupPost[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+  const [draft,setDraft]=useState('');const [busy,setBusy]=useState(false);
+  useEffect(()=>{if(!selectedGroupId)return;let active=true;api.groups.posts(selectedGroupId).then(result=>{if(active)setActivities(result.items)}).catch(()=>{if(active)setError('Không tải được hoạt động nhóm.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[selectedGroupId]);
+  const add=async()=>{if(!selectedGroupId||!draft.trim()||busy)return;try{setBusy(true);const post=await api.groups.createPost(selectedGroupId,'activity',draft.trim());setActivities(current=>[post,...current]);setDraft('');showToast('Đã ghi hoạt động nhóm')}catch{setError('Không lưu được hoạt động nhóm.')}finally{setBusy(false)}};
 
   return (
-    <ScreenShell title="Hoạt động nhóm" userTab="groups">
-      <SegmentedTabs items={['Tất cả', 'Công việc', 'Tệp']} active={tab} onChange={setTab} />
-      {activities.map((a) => (
-        <Card key={a.title} tone={a.tone}>
+    <ScreenShell title="Hoạt động nhóm" userTab="groups" footer={<View><InputField placeholder="Ghi hoạt động nhóm..." value={draft} onChangeText={setDraft} /><PrimaryButton title={busy?'Đang lưu...':'Ghi hoạt động'} onPress={add}/></View>}>
+      <SegmentedTabs items={['Tất cả', 'Công việc', 'Hoạt động']} active={tab} onChange={setTab} />
+      {!selectedGroupId&&<Text>Chưa chọn nhóm.</Text>}{loading&&!!selectedGroupId&&<Text>Đang tải hoạt động...</Text>}{!!error&&<Text>{error}</Text>}
+      {activities.filter(item=>tab==='Tất cả'||(tab==='Công việc'&&item.kind==='task')||(tab==='Hoạt động'&&item.kind==='activity')).map((a) => (
+        <Card key={a.id}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <View style={styles.actIcon}>
-              <Ionicons name={a.icon} size={18} color={COLORS.primary} />
+              <Ionicons name="chatbubble-outline" size={18} color={COLORS.primary} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>{a.title}</Text>
-              <Text style={styles.rowSub}>{a.time}</Text>
+              <Text style={styles.rowTitle}>{a.body}</Text>
+              <Text style={styles.rowSub}>{new Date(a.createdAt).toLocaleString('vi-VN')}{a.kind==='task'?` · ${a.taskStatus||'todo'}`:''}</Text>
             </View>
           </View>
         </Card>
@@ -180,12 +184,15 @@ export const U34GroupActivityScreen: React.FC = () => {
 
 // 35. Chat nhóm SM-892
 export const U35GroupChatScreen: React.FC = () => {
-  const { chatMessages, sendChatMessage } = useNav();
+  const { selectedGroupId,showToast } = useNav();
   const [draft, setDraft] = useState('');
+  const [messages,setMessages]=useState<GroupPost[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');const [busy,setBusy]=useState(false);
+  useEffect(()=>{if(!selectedGroupId)return;let active=true;api.groups.posts(selectedGroupId).then(result=>{if(active)setMessages(result.items.filter(item=>item.kind==='chat'))}).catch(()=>{if(active)setError('Không tải được tin nhắn.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[selectedGroupId]);
+  const send=async()=>{if(!selectedGroupId||!draft.trim())return;try{setBusy(true);const message=await api.groups.createPost(selectedGroupId,'chat',draft);setMessages(previous=>[...previous,message]);setDraft('')}catch{showToast('Không gửi được tin nhắn.')}finally{setBusy(false)}};
 
   return (
     <ScreenShell
-      title="Chat nhóm · SM-892"
+      title="Chat nhóm"
       footer={
         <View style={styles.chatComposer}>
           <TextInput
@@ -196,10 +203,7 @@ export const U35GroupChatScreen: React.FC = () => {
             style={styles.chatInput}
           />
           <TouchableOpacity
-            onPress={() => {
-              sendChatMessage(draft);
-              setDraft('');
-            }}
+            onPress={send}
             style={styles.chatSendBtn}
           >
             <Ionicons name="send" size={18} color="#FFFFFF" />
@@ -207,11 +211,12 @@ export const U35GroupChatScreen: React.FC = () => {
         </View>
       }
     >
-      {chatMessages.map((msg) => (
-        <View key={msg.id} style={[styles.msgWrap, msg.isMe && { alignItems: 'flex-end' }]}>
-          {!msg.isMe && <Text style={styles.msgSender}>{msg.sender}</Text>}
-          <View style={[styles.msgBubble, msg.isMe ? styles.msgBubbleMe : styles.msgBubbleOther]}>
-            <Text style={[styles.msgText, msg.isMe && { color: '#FFFFFF' }]}>{msg.text}</Text>
+      {!selectedGroupId&&<Text>Chưa chọn nhóm.</Text>}{loading&&!!selectedGroupId&&<Text>Đang tải tin nhắn...</Text>}{!!error&&<Text>{error}</Text>}{busy&&<Text>Đang gửi...</Text>}
+      {messages.map((msg) => (
+        <View key={msg.id} style={styles.msgWrap}>
+          <Text style={styles.msgSender}>{msg.authorId}</Text>
+          <View style={[styles.msgBubble, styles.msgBubbleOther]}>
+            <Text style={styles.msgText}>{msg.body}</Text>
           </View>
         </View>
       ))}
@@ -221,52 +226,35 @@ export const U35GroupChatScreen: React.FC = () => {
 
 // 36. Báo cáo tiến độ
 export const U36ProgressReportScreen: React.FC = () => {
+  const { selectedGroupId } = useNav();
   const [tab, setTab] = useState('Tuần');
-  const members = [
-    { name: 'Quốc Triệu', pct: 30, color: COLORS.primary },
-    { name: 'Văn Cầm', pct: 25, color: COLORS.success },
-    { name: 'Danh Linh', pct: 20, color: COLORS.purple },
-    { name: 'Hoàng Nguyên', pct: 15, color: COLORS.warning },
-    { name: 'Minh Nghĩa', pct: 10, color: COLORS.teal },
-  ];
+  const [posts,setPosts]=useState<GroupPost[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+  useEffect(()=>{if(!selectedGroupId)return;let active=true;api.groups.posts(selectedGroupId).then(result=>{if(active)setPosts(result.items)}).catch(()=>{if(active)setError('Không tải được tiến độ nhóm.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[selectedGroupId]);
+  const [now]=useState(()=>Date.now());const days=tab==='Tuần'?7:30;
+  const visible=posts.filter(post=>now-new Date(post.createdAt).getTime()<=days*86400000);
+  const tasks=visible.filter(post=>post.kind==='task');
+  const counts=Array.from({length:7},(_,index)=>visible.filter(post=>(new Date(post.createdAt).getDay()+6)%7===index).length);
 
   return (
     <ScreenShell title="Báo cáo tiến độ" userTab="groups">
       <SegmentedTabs items={['Tuần', 'Tháng']} active={tab} onChange={setTab} />
+      {!selectedGroupId&&<Text>Chưa chọn nhóm.</Text>}{loading&&!!selectedGroupId&&<Text>Đang tải báo cáo...</Text>}{!!error&&<Text>{error}</Text>}
       <View style={{ flexDirection: 'row', gap: 10, marginBottom: SPACING.md }}>
-        <StatTile value="80%" label="Hoàn thành" tone="green" />
-        <StatTile value="0" label="Quá hạn" tone="amber" />
-        <StatTile value="4" label="Còn lại" tone="blue" />
+        <StatTile value={String(visible.length)} label="Hoạt động" tone="green" />
+        <StatTile value={String(visible.filter(post=>post.kind==='chat').length)} label="Tin nhắn" tone="amber" />
+        <StatTile value={`${tasks.filter(task=>task.taskStatus==='done').length}/${tasks.length}`} label="Hoàn thành" tone="blue" />
       </View>
 
       <Card>
-        <Text style={[styles.rowTitle, { marginBottom: 10 }]}>Việc hoàn thành theo ngày</Text>
+        <Text style={[styles.rowTitle, { marginBottom: 10 }]}>Hoạt động theo ngày</Text>
         <MiniBarChart
-          bars={[
-            { label: 'T2', value: 45 },
-            { label: 'T3', value: 55 },
-            { label: 'T4', value: 35 },
-            { label: 'T5', value: 92, active: true },
-            { label: 'T6', value: 64 },
-            { label: 'T7', value: 52 },
-            { label: 'CN', value: 40 },
-          ]}
+          bars={counts.map((count,index)=>({label:index===6?'CN':`T${index+2}`,value:count?Math.round(count/Math.max(...counts)*100):0}))}
         />
       </Card>
 
       <Card>
         <Text style={[styles.rowTitle, { marginBottom: 12 }]}>Đóng góp thành viên</Text>
-        <View style={{ gap: 12 }}>
-          {members.map((m) => (
-            <View key={m.name}>
-              <View style={[styles.rowBetween, { marginBottom: 4 }]}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: COLORS.text }}>{m.name}</Text>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: m.color }}>{m.pct}%</Text>
-              </View>
-              <ProgressBar percent={m.pct * 2.5} color={m.color} height={6} />
-            </View>
-          ))}
-        </View>
+        <Text style={styles.rowSub}>Máy chủ chưa cung cấp thống kê theo thành viên.</Text>
       </Card>
     </ScreenShell>
   );
@@ -274,19 +262,16 @@ export const U36ProgressReportScreen: React.FC = () => {
 
 // 37. Modal xác nhận rời nhóm
 export const U37LeaveGroupModalScreen: React.FC = () => {
-  const { goBack, navigate, showToast } = useNav();
+  const { goBack, navigate, showToast,selectedGroupId } = useNav();
   return (
     <ConfirmModalOverlay
       backdrop={<U10GroupsListScreen />}
       icon="warning-outline"
       title="Rời khỏi nhóm?"
-      message="Bạn sẽ không còn thấy bảng việc và tài liệu của nhóm Đồ án UX/UI. Các việc đang giao sẽ chuyển cho trưởng nhóm."
+      message="Bạn sẽ không còn thấy bảng việc và tài liệu của nhóm này."
       confirmLabel="Rời nhóm"
       onCancel={goBack}
-      onConfirm={() => {
-        showToast('Đã rời khỏi nhóm');
-        navigate('u10_groups_list');
-      }}
+      onConfirm={async()=>{try{await api.groups.leave(selectedGroupId);showToast('Đã rời khỏi nhóm');navigate('u10_groups_list')}catch{showToast('Không thể rời nhóm. Trưởng nhóm cần chuyển quyền trước.')}}}
     />
   );
 };

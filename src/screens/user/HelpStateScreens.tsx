@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text, View } from '../../theme/themed-native';
 import {
   Card,
   CheckboxRow,
@@ -14,33 +14,37 @@ import {
 } from '../../components/ui';
 import { useNav } from '../../navigation/NavigationContext';
 import { COLORS } from '../../theme/tokens';
+import { api } from '../../services/api';
 
 // 57. Trợ giúp & hỗ trợ
 export const U57HelpSupportScreen: React.FC = () => {
   const { navigate, showToast } = useNav();
+  const [faqQuery,setFaqQuery]=useState('');
+  const visibleFaq=(['group','sync','password'] as const).filter(key=>({group:'Cách tham gia nhóm bằng mã?',sync:'Đồng bộ thời khóa biểu từ SSO',password:'Quên mật khẩu phải làm sao?'}[key]).toLocaleLowerCase().includes(faqQuery.trim().toLocaleLowerCase()));
   return (
     <ScreenShell title="Trợ giúp & hỗ trợ" userTab="profile">
-      <InputField placeholder="Tìm câu hỏi thường gặp..." icon="search-outline" />
+      <InputField placeholder="Tìm câu hỏi thường gặp..." value={faqQuery} onChangeText={setFaqQuery} icon="search-outline" />
 
       <SectionHeader title="Câu hỏi thường gặp" />
       <Card>
-        <ListRow
+        {visibleFaq.includes('group')&&<ListRow
           icon="people-outline"
           iconColor={COLORS.purple}
           title="Cách tham gia nhóm bằng mã?"
           onPress={() => navigate('u11_join_group')}
-        />
-        <ListRow
+        />}
+        {visibleFaq.includes('sync')&&<ListRow
           icon="sync-outline"
           title="Đồng bộ thời khóa biểu từ SSO"
-          onPress={() => showToast('Thời khóa biểu đồng bộ tự động mỗi 24h')}
-        />
-        <ListRow
+          onPress={() => showToast('Lịch học trên máy chủ đã có; đồng bộ SSO bên ngoài chưa tích hợp.')}
+        />}
+        {visibleFaq.includes('password')&&<ListRow
           icon="lock-closed-outline"
           iconColor={COLORS.warning}
           title="Quên mật khẩu phải làm sao?"
           onPress={() => navigate('u20_forgot_password')}
-        />
+        />}
+        {visibleFaq.length===0&&<Text>Không tìm thấy câu hỏi phù hợp.</Text>}
       </Card>
 
       <SectionHeader title="Liên hệ" />
@@ -49,7 +53,7 @@ export const U57HelpSupportScreen: React.FC = () => {
           icon="chatbubbles-outline"
           iconColor={COLORS.success}
           title="Chat với bộ phận hỗ trợ"
-          onPress={() => showToast('Đang kết nối bộ phận hỗ trợ VKU...')}
+          onPress={() => navigate('u58_send_feedback')}
         />
         <ListRow
           icon="mail-outline"
@@ -66,28 +70,30 @@ export const U57HelpSupportScreen: React.FC = () => {
 export const U58SendFeedbackScreen: React.FC = () => {
   const { goBack, showToast } = useNav();
   const [type, setType] = useState('Góp ý');
+  const [title,setTitle]=useState('');const [body,setBody]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  const send=async()=>{try{setBusy(true);setError('');await api.feedback.create(type==='Báo lỗi'?'bug':type==='Khác'?'other':'suggestion',title.trim(),body.trim());showToast('Đã lưu phản hồi trên máy chủ.');goBack()}catch{setError('Không gửi được phản hồi. Kiểm tra tiêu đề và nội dung.')}finally{setBusy(false)}};
   return (
     <ScreenShell
       title="Gửi phản hồi"
       footer={
         <PrimaryButton
-          title="Gửi phản hồi"
+          title={busy?'Đang gửi...':'Gửi phản hồi'}
           icon="send-outline"
-          onPress={() => {
-            showToast('Cảm ơn bạn! Phản hồi đã được gửi.');
-            goBack();
-          }}
+          onPress={send}
         />
       }
     >
       <SegmentedTabs items={['Góp ý', 'Báo lỗi', 'Khác']} active={type} onChange={setType} />
-      <InputField label="Tiêu đề" defaultValue="Muốn thêm chế độ xem lịch theo tháng" icon="create-outline" />
+      {!!error&&<Text>{error}</Text>}
+      <InputField label="Tiêu đề" value={title} onChangeText={setTitle} icon="create-outline" />
       <InputField
         label="Nội dung"
         multiline
+        value={body}
+        onChangeText={setBody}
         placeholder="Mô tả chi tiết góp ý của bạn..."
       />
-      <IllustrationCard icon="image-outline" title="Đính kèm ảnh chụp màn hình" />
+      <IllustrationCard icon="image-outline" title="Ảnh đính kèm sẽ khả dụng sau khi tích hợp lưu trữ" />
       <Card style={{ paddingVertical: 8 }}>
         <CheckboxRow label="Cho phép liên hệ lại qua email" defaultChecked />
       </Card>
@@ -98,6 +104,8 @@ export const U58SendFeedbackScreen: React.FC = () => {
 // 59. Trạng thái mất kết nối
 export const U59OfflineStateScreen: React.FC = () => {
   const { navigate, showToast } = useNav();
+  const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  const retry=async()=>{try{setBusy(true);setError('');await api.profile.get();showToast('Đã kết nối lại máy chủ');navigate('u03_home')}catch{setError('Vẫn chưa kết nối được máy chủ.')}finally{setBusy(false)}};
   return (
     <ScreenShell title="Trang chủ" userTab="home">
       <Card tone="amber">
@@ -117,18 +125,16 @@ export const U59OfflineStateScreen: React.FC = () => {
 
       <View style={{ gap: 10 }}>
         <PrimaryButton
-          title="Thử lại"
+          title={busy?'Đang kiểm tra...':'Thử lại'}
           icon="refresh-outline"
-          onPress={() => {
-            showToast('Đã khôi phục kết nối mạng');
-            navigate('u03_home');
-          }}
+          onPress={retry}
         />
         <SecondaryButton
           title="Xem dữ liệu offline"
           onPress={() => navigate('u46_saved_docs')}
         />
       </View>
+      {!!error&&<Text>{error}</Text>}
     </ScreenShell>
   );
 };
@@ -136,14 +142,18 @@ export const U59OfflineStateScreen: React.FC = () => {
 // 60. Trạng thái trống nhóm học
 export const U60EmptyGroupsScreen: React.FC = () => {
   const { navigate } = useNav();
+  const [count,setCount]=useState<number|null>(null);const [error,setError]=useState('');
+  React.useEffect(()=>{let active=true;api.groups.list().then(result=>{if(active)setCount(result.items.length)}).catch(()=>{if(active)setError('Không kiểm tra được danh sách nhóm.')});return()=>{active=false}},[]);
   return (
     <ScreenShell title="Nhóm học" userTab="groups">
+      {!!error&&<Text>{error}</Text>}{count!==null&&count>0&&<Text>Bạn đang tham gia {count} nhóm. Mở danh sách để xem.</Text>}
       <IllustrationCard
         icon="people-outline"
-        title="Bạn chưa tham gia nhóm nào"
+        title={count===null?'Đang kiểm tra nhóm...':count>0?'Nhóm học của bạn':'Bạn chưa tham gia nhóm nào'}
         subtitle="Tạo nhóm mới hoặc nhập mã để cộng tác cùng bạn học."
       />
       <View style={{ gap: 10 }}>
+        {count!==null&&count>0&&<SecondaryButton title="Danh sách nhóm" onPress={()=>navigate('u10_groups_list')}/>}
         <SecondaryButton
           title="Nhập mã nhóm"
           onPress={() => navigate('u11_join_group')}

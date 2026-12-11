@@ -10,9 +10,7 @@ import {
   TouchableOpacity,
   View,
   ViewStyle,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+ Ionicons , SafeAreaView } from '../theme/themed-native';
 import { COLORS, RADII, SHADOWS, SPACING } from '../theme/tokens';
 import { useNav } from '../navigation/NavigationContext';
 import { ScreenId } from '../navigation/types';

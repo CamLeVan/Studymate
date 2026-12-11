@@ -1,0 +1,37 @@
+import {randomUUID} from 'node:crypto';import {afterAll,describe,expect,it} from 'vitest';import {Pool} from 'pg';import type {FastifyInstance} from 'fastify';
+import {applyMigrations} from '../src/shared/database/migration-runner.js';import {buildApp} from '../src/shared/http/app.js';import {readEnvironment} from '../src/shared/config/env.js';
+import {SectionService} from '../src/modules/academic/application/section-service.js';import {PgSectionRepository} from '../src/modules/academic/infrastructure/pg-section-repository.js';
+import {ScheduleService} from '../src/modules/schedule/application/schedule-service.js';import {PgScheduleRepository} from '../src/modules/schedule/infrastructure/pg-schedule-repository.js';
+const pool=process.env.DATABASE_URL?new Pool({connectionString:process.env.DATABASE_URL}):undefined;let app:FastifyInstance|undefined;afterAll(async()=>{await app?.close();await pool?.end()});
+describe.skipIf(!pool)('class sections PostgreSQL',()=>{it('creates sections and assigns only a lecturer',async()=>{
+ if(!pool)throw Error('DATABASE_URL required');await applyMigrations(pool);const admin=randomUUID(),student=randomUUID(),lecturer=randomUUID(),course=randomUUID();await pool.query("INSERT INTO accounts(id,email,password_hash,status,created_at,updated_at) VALUES($1,$2,'test','active',NOW(),NOW()),($3,$4,'test','active',NOW(),NOW()),($5,$6,'test','active',NOW(),NOW())",[admin,`${admin}@test.local`,student,`${student}@test.local`,lecturer,`${lecturer}@test.local`]);
+ try{await pool.query("INSERT INTO account_roles(account_id,role_code,granted_at) VALUES($1,'lecturer',NOW())",[lecturer]);await pool.query("INSERT INTO courses(id,code,title,credits,status,created_at,updated_at) VALUES($1,$2,'Sections',3,'active',NOW(),NOW())",[course,course.slice(0,8)]);await pool.query('INSERT INTO course_enrollments(course_id,account_id,enrolled_at) VALUES($1,$2,NOW()),($1,$3,NOW())',[course,student,lecturer]);app=await buildApp(readEnvironment({NODE_ENV:'test',LOG_LEVEL:'fatal',JWT_SECRET:'a-test-secret-that-is-at-least-thirty-two-characters'}),{sectionService:new SectionService(new PgSectionRepository(pool)),scheduleService:new ScheduleService(new PgScheduleRepository(pool))});const adminHeaders={authorization:`Bearer ${await app.jwt.sign({sub:admin,roles:['admin']})}`},studentHeaders={authorization:`Bearer ${await app.jwt.sign({sub:student,roles:['student']})}`},lecturerHeaders={authorization:`Bearer ${await app.jwt.sign({sub:lecturer,roles:['lecturer']})}`};
+ expect((await app.inject({method:'GET',url:'/api/v1/admin/sections',headers:studentHeaders})).statusCode).toBe(403);
+ const created=await app.inject({method:'POST',url:'/api/v1/admin/sections',headers:adminHeaders,payload:{courseId:course,code:`S-${course.slice(0,8)}`,capacity:45}});expect(created.statusCode).toBe(201);const id=created.json().id;
+ expect((await app.inject({method:'PUT',url:`/api/v1/admin/sections/${id}`,headers:studentHeaders,payload:{code:'S-UPDATED',capacity:40,status:'closed'}})).statusCode).toBe(403);
+ const updated=await app.inject({method:'PUT',url:`/api/v1/admin/sections/${id}`,headers:adminHeaders,payload:{code:'S-UPDATED',capacity:40,status:'closed'}});
+ expect(updated.statusCode).toBe(200);expect(updated.json()).toMatchObject({code:'S-UPDATED',capacity:40,status:'closed'});
+ expect((await app.inject({method:'GET',url:`/api/v1/admin/sections/${id}`,headers:adminHeaders})).json().status).toBe('closed');
+ expect((await app.inject({method:'PATCH',url:`/api/v1/admin/sections/${id}/lecturer`,headers:adminHeaders,payload:{lecturerId:student}})).statusCode).toBe(404);
+ expect((await app.inject({method:'PATCH',url:`/api/v1/admin/sections/${id}/lecturer`,headers:adminHeaders,payload:{lecturerId:lecturer}})).json().lecturerId).toBe(lecturer);
+ expect((await app.inject({method:'GET',url:'/api/v1/admin/sections',headers:adminHeaders})).json().items).toEqual(expect.arrayContaining([expect.objectContaining({id})]));
+ expect((await app.inject({method:'POST',url:`/api/v1/me/sections/${id}/enroll`,headers:studentHeaders})).statusCode).toBe(409);
+ expect((await app.inject({method:'PUT',url:`/api/v1/admin/sections/${id}`,headers:adminHeaders,payload:{code:'S-UPDATED',capacity:1,status:'open'}})).statusCode).toBe(200);
+ expect((await app.inject({method:'POST',url:`/api/v1/me/sections/${id}/enroll`,headers:adminHeaders})).statusCode).toBe(409);
+ expect((await app.inject({method:'POST',url:`/api/v1/me/sections/${id}/enroll`,headers:studentHeaders})).statusCode).toBe(204);
+ expect((await app.inject({method:'POST',url:`/api/v1/me/sections/${id}/enroll`,headers:lecturerHeaders})).statusCode).toBe(409);
+ const offers=await app.inject({method:'GET',url:`/api/v1/me/courses/${course}/sections`,headers:studentHeaders});expect(offers.json().items).toEqual([expect.objectContaining({id,enrolledCount:1,isEnrolled:true})]);
+ expect((await app.inject({method:'POST',url:`/api/v1/me/sections/${id}/enroll`,headers:studentHeaders})).statusCode).toBe(409);
+ expect((await app.inject({method:'DELETE',url:`/api/v1/me/sections/${id}/enroll`,headers:studentHeaders})).statusCode).toBe(204);
+ expect((await app.inject({method:'GET',url:`/api/v1/me/courses/${course}/sections`,headers:studentHeaders})).json().items[0].enrolledCount).toBe(0);
+ expect((await app.inject({method:'DELETE',url:`/api/v1/admin/sections/${id}`,headers:adminHeaders})).statusCode).toBe(204);
+ const startsAt='2027-01-10T09:00:00Z',endsAt='2027-01-10T10:00:00Z';const session=await app.inject({method:'POST',url:'/api/v1/admin/course-sessions',headers:adminHeaders,payload:{courseId:course,title:'Buổi học',startsAt,endsAt,location:'A101'}});expect(session.statusCode).toBe(201);
+ const range='/api/v1/admin/course-sessions?from=2027-01-01T00%3A00%3A00Z&to=2027-02-01T00%3A00%3A00Z';expect((await app.inject({method:'GET',url:range,headers:studentHeaders})).statusCode).toBe(403);expect((await app.inject({method:'GET',url:range,headers:adminHeaders})).json().items).toEqual(expect.arrayContaining([expect.objectContaining({id:session.json().id})]));
+ const sessionUrl=`/api/v1/admin/course-sessions/${session.json().id}`;
+ expect((await app.inject({method:'PUT',url:sessionUrl,headers:studentHeaders,payload:{title:'Không được sửa',startsAt,endsAt}})).statusCode).toBe(403);
+ const changed=await app.inject({method:'PUT',url:sessionUrl,headers:adminHeaders,payload:{title:'Buổi học đã sửa',startsAt,endsAt,location:'B102'}});
+ expect(changed.statusCode).toBe(200);expect(changed.json()).toMatchObject({title:'Buổi học đã sửa',location:'B102'});
+ expect((await app.inject({method:'DELETE',url:sessionUrl,headers:adminHeaders})).statusCode).toBe(204);
+ expect((await app.inject({method:'GET',url:range,headers:adminHeaders})).json().items).not.toEqual(expect.arrayContaining([expect.objectContaining({id:session.json().id})]));
+ }finally{await pool.query('DELETE FROM courses WHERE id=$1',[course]);await pool.query('DELETE FROM accounts WHERE id IN($1,$2,$3)',[admin,student,lecturer])}
+})});

@@ -1,0 +1,12 @@
+import {afterEach,describe,expect,it} from 'vitest';import type {FastifyInstance} from 'fastify';import {buildApp} from '../src/shared/http/app.js';import {readEnvironment} from '../src/shared/config/env.js';import {UserService,type ManagedUser} from '../src/modules/admin/application/user-service.js';import {CollaborationService,type GroupPost} from '../src/modules/groups/application/collaboration-service.js';
+let app:FastifyInstance|undefined;afterEach(async()=>{await app?.close()});
+describe('Batch A role and membership boundaries',()=>{it('restricts admin user mutation and group posts',async()=>{
+ const id='11111111-1111-4111-8111-111111111111',group='22222222-2222-4222-8222-222222222222';const users=new Map<string,ManagedUser>([[id,{id,email:'user@test.local',status:'active',roles:['student']}]]);const posts:GroupPost[]=[];
+ app=await buildApp(readEnvironment({NODE_ENV:'test',LOG_LEVEL:'fatal',JWT_SECRET:'a-test-secret-that-is-at-least-thirty-two-characters'}),{userService:new UserService({list:async()=>[...users.values()],get:async key=>users.get(key),create:async user=>{users.set(user.id,user);return user},update:async(key,status,roles)=>{const user=users.get(key);if(!user)return undefined;Object.assign(user,{status,roles});return user},remove:async key=>users.delete(key)}),collaborationService:new CollaborationService({isMember:async(_group,actor)=>actor==='member',list:async()=>posts,create:async post=>{posts.push(post);return post},updateTaskStatus:async()=>undefined})});
+ const student=await app.jwt.sign({sub:'member',roles:['student']});const admin=await app.jwt.sign({sub:'admin',roles:['admin']});
+ expect((await app.inject({method:'GET',url:'/api/v1/admin/users',headers:{authorization:`Bearer ${student}`}})).statusCode).toBe(403);
+ expect((await app.inject({method:'PUT',url:`/api/v1/admin/users/${id}`,headers:{authorization:`Bearer ${admin}`},payload:{status:'locked',roles:['student']}})).statusCode).toBe(200);
+ expect((await app.inject({method:'PUT',url:`/api/v1/admin/users/${id}`,headers:{authorization:`Bearer ${admin}`},payload:{status:'active',roles:['super_admin']}})).statusCode).toBe(403);
+ expect((await app.inject({method:'POST',url:`/api/v1/groups/${group}/posts`,headers:{authorization:`Bearer ${student}`},payload:{kind:'chat',body:'Hello'}})).statusCode).toBe(201);
+ expect((await app.inject({method:'GET',url:`/api/v1/groups/${group}/posts`,headers:{authorization:`Bearer ${admin}`}})).statusCode).toBe(404);
+})});

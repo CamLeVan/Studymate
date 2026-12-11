@@ -1,0 +1,13 @@
+import type {Pool} from 'pg';
+import type {Broadcast,Notification,NotificationRepository} from '../application/notification-service.js';
+type Row={id:string;title:string;body:string;read_at:Date|null;created_at:Date};
+const map=(x:Row):Notification=>({id:x.id,title:x.title,body:x.body,readAt:x.read_at??undefined,createdAt:x.created_at});
+export class PgNotificationRepository implements NotificationRepository {
+  constructor(private readonly pool:Pool){}
+  async list(accountId:string):Promise<Notification[]>{const r=await this.pool.query<Row>('SELECT id,title,body,read_at,created_at FROM notifications WHERE account_id=$1 ORDER BY created_at DESC',[accountId]);return r.rows.map(map);}
+  async create(accountId:string,n:Notification):Promise<Notification>{const r=await this.pool.query<Row>('INSERT INTO notifications (id,account_id,title,body,created_at) VALUES ($1,$2,$3,$4,$5) RETURNING id,title,body,read_at,created_at',[n.id,accountId,n.title,n.body,n.createdAt]);return map(r.rows[0]);}
+  async markRead(accountId:string,id:string):Promise<boolean>{const r=await this.pool.query('UPDATE notifications SET read_at=COALESCE(read_at,NOW()) WHERE id=$1 AND account_id=$2',[id,accountId]);return r.rowCount!==0;}
+  async remove(accountId:string,id:string):Promise<boolean>{const r=await this.pool.query('DELETE FROM notifications WHERE id=$1 AND account_id=$2',[id,accountId]);return r.rowCount!==0;}
+  async broadcast(entry:Broadcast):Promise<Broadcast>{const client=await this.pool.connect();try{await client.query('BEGIN');const recipients=await client.query("WITH active AS (SELECT id FROM accounts WHERE status='active' FOR KEY SHARE) INSERT INTO notifications(id,account_id,title,body,created_at) SELECT gen_random_uuid(),id,$1,$2,NOW() FROM active RETURNING id",[entry.title,entry.body]);const count=recipients.rowCount??0;await client.query('INSERT INTO notification_broadcasts(id,actor_id,title,body,recipient_count,created_at) VALUES($1,$2,$3,$4,$5,$6)',[entry.id,entry.actorId,entry.title,entry.body,count,entry.createdAt]);await client.query('COMMIT');return {...entry,recipientCount:count}}catch(error){await client.query('ROLLBACK');throw error}finally{client.release()}}
+  async history():Promise<Broadcast[]>{const rows=await this.pool.query<{id:string;actor_id:string;title:string;body:string;recipient_count:number;created_at:Date}>('SELECT id,actor_id,title,body,recipient_count,created_at FROM notification_broadcasts ORDER BY created_at DESC LIMIT 100');return rows.rows.map(row=>({id:row.id,actorId:row.actor_id,title:row.title,body:row.body,recipientCount:row.recipient_count,createdAt:row.created_at}))}
+}

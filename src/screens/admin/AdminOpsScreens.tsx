@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from '../../theme/themed-native';
 import {
   Card,
   ConfirmModalOverlay,
@@ -13,6 +13,7 @@ import {
   ProgressBar,
   ScreenShell,
   SecondaryButton,
+  SelectField,
   SectionHeader,
   SegmentedTabs,
   StatTile,
@@ -20,47 +21,40 @@ import {
 } from '../../components/ui';
 import { useNav } from '../../navigation/NavigationContext';
 import { COLORS, SPACING } from '../../theme/tokens';
+import { api, type Course, type DocumentRecord, type GroupMember, type QuizRecord, type StudyGroup } from '../../services/api';
 
 // 81. Quản lý lịch thi
 export const A81AdminExamsScreen: React.FC = () => {
   const { showToast } = useNav();
   const [tab, setTab] = useState('Sắp tới');
+  const [quizzes,setQuizzes]=useState<QuizRecord[]>([]);const [courses,setCourses]=useState<Course[]>([]);
+  const [courseId,setCourseId]=useState('');const [title,setTitle]=useState('');const [opensAt,setOpensAt]=useState('');const [closesAt,setClosesAt]=useState('');
+  const [editingId,setEditingId]=useState('');
+  const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  const [now]=useState(()=>Date.now());
+  useEffect(()=>{let active=true;Promise.all([api.quizzes.adminList(),api.courses.adminList()]).then(([q,c])=>{if(active){setQuizzes(q.items);setCourses(c.items);setCourseId(c.items[0]?.id||'')}}).catch(()=>{if(active)setError('Không tải được bài kiểm tra hoặc môn học.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
+  const save=async()=>{if(!courseId||!title.trim()){setError('Chọn môn học và nhập tên bài kiểm tra.');return}try{setBusy(true);setError('');if(editingId){const quiz=await api.quizzes.update(editingId,title.trim());setQuizzes(current=>current.map(item=>item.id===editingId?quiz:item));showToast('Đã sửa bài kiểm tra')}else{const quiz=await api.quizzes.create({courseId,title:title.trim(),opensAt:opensAt.trim()?new Date(opensAt).toISOString():null,closesAt:closesAt.trim()?new Date(closesAt).toISOString():null});setQuizzes(current=>[quiz,...current]);showToast('Đã tạo bài kiểm tra')}setEditingId('');setTitle('');setOpensAt('');setClosesAt('')}catch{setError('Không lưu được bài kiểm tra. Kiểm tra ngày giờ và quyền quản trị.')}finally{setBusy(false)}};
+  const remove=async()=>{if(!editingId||busy)return;try{setBusy(true);await api.quizzes.remove(editingId);setQuizzes(current=>current.filter(item=>item.id!==editingId));setEditingId('');setTitle('');showToast('Đã xóa bài kiểm tra')}catch{setError('Không xóa được bài kiểm tra.')}finally{setBusy(false)}};
+  const visible=quizzes.filter(q=>tab==='Sắp tới'?(!q.closesAt||new Date(q.closesAt).getTime()>=now):Boolean(q.closesAt&&new Date(q.closesAt).getTime()<now));
   return (
     <ScreenShell
       title="Quản lý lịch thi"
       isAdmin
       adminTab="academic"
       footer={
-        <PrimaryButton
-          title="+ Tạo lịch thi"
-          onPress={() => showToast('Mở form tạo lịch thi mới')}
-        />
+        <View style={{gap:8}}><PrimaryButton title={busy?'Đang lưu...':editingId?'Lưu bài kiểm tra':'+ Tạo lịch thi'} onPress={save}/>{!!editingId&&<DangerOutlineButton title="Xóa bài kiểm tra" onPress={remove}/>}</View>
       }
     >
       <SegmentedTabs items={['Sắp tới', 'Đã thi']} active={tab} onChange={setTab} />
+      {loading&&<Text>Đang tải bài kiểm tra...</Text>}{!!error&&<Text>{error}</Text>}
+      <SelectField label="Môn học" value={courses.find(c=>c.id===courseId)?.title||'Chưa có môn học'} icon="book-outline" onPress={()=>{const next=(courses.findIndex(c=>c.id===courseId)+1)%courses.length;if(courses[next])setCourseId(courses[next].id)}} />
+      <InputField label="Tên bài kiểm tra" value={title} onChangeText={setTitle} icon="create-outline" />
+      <InputField label="Mở lúc (ISO 8601, tùy chọn)" value={opensAt} onChangeText={setOpensAt} icon="calendar-outline" />
+      <InputField label="Đóng lúc (ISO 8601, tùy chọn)" value={closesAt} onChangeText={setClosesAt} icon="calendar-outline" />
+      {!!editingId&&<Text>Chế độ sửa chỉ thay đổi tên; thời gian mở/đóng giữ nguyên.</Text>}
       <Card>
-        <ListRow
-          icon="server-outline"
-          title="Cơ sở dữ liệu · Giữa kỳ"
-          subtitle="20/10 · 09:15 · B201 · 3 lớp"
-          badge={{ label: 'Đã công bố', tone: 'blue' }}
-          onPress={() => showToast('Xem chi tiết lịch thi CSDL')}
-        />
-        <ListRow
-          icon="globe-outline"
-          title="Mạng máy tính · Cuối kỳ"
-          subtitle="02/11 · 13:30 · A105 · 3 lớp"
-          badge={{ label: 'Bản nháp', tone: 'amber' }}
-          onPress={() => showToast('Chỉnh sửa bản nháp lịch thi')}
-        />
-        <ListRow
-          icon="hardware-chip-outline"
-          iconColor={COLORS.warning}
-          title="Kiến trúc MT · Báo cáo"
-          subtitle="Hạn nộp 05/11 · 2 lớp"
-          badge={{ label: 'Bản nháp', tone: 'amber' }}
-          onPress={() => showToast('Chỉnh sửa bản nháp lịch nộp')}
-        />
+        {!loading&&visible.length===0&&<Text>Chưa có bài kiểm tra.</Text>}
+        {visible.map(q=><ListRow key={q.id} icon="server-outline" title={`${courses.find(c=>c.id===q.courseId)?.title||'Môn học'} · ${q.title}`} subtitle={q.opensAt?new Date(q.opensAt).toLocaleString('vi-VN'):'Chưa đặt ngày mở'} badge={{label:q.closesAt&&new Date(q.closesAt).getTime()<now?'Đã đóng':'Sắp tới',tone:'blue'}} onPress={()=>{setEditingId(q.id);setCourseId(q.courseId);setTitle(q.title);setOpensAt(q.opensAt||'');setClosesAt(q.closesAt||'')}}/>)}
       </Card>
     </ScreenShell>
   );
@@ -68,30 +62,27 @@ export const A81AdminExamsScreen: React.FC = () => {
 
 // 82. Quản lý nhóm
 export const A82AdminGroupsScreen: React.FC = () => {
-  const { navigate } = useNav();
+  const { navigate,setSelectedGroupId } = useNav();
   const [tab, setTab] = useState('Tất cả');
+  const [query,setQuery]=useState('');const [groups,setGroups]=useState<StudyGroup[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+  useEffect(()=>{let active=true;api.groups.adminList().then(result=>{if(active)setGroups(result.items)}).catch(()=>{if(active)setError('Không tải được nhóm.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
   return (
     <ScreenShell title="Quản lý nhóm" isAdmin adminTab="academic">
-      <InputField placeholder="Tìm nhóm, mã nhóm..." icon="search-outline" />
+      <InputField placeholder="Tìm nhóm, mã nhóm..." value={query} onChangeText={setQuery} icon="search-outline" />
       <SegmentedTabs items={['Tất cả', 'Hoạt động', 'Quá hạn']} active={tab} onChange={setTab} />
-
-      {[
-        { title: 'Đồ án UX/UI · SM-892', sub: '5 thành viên · Tiến độ 65%', badge: 'Còn 3 ngày', tone: 'amber' as const },
-        { title: 'Đồ án Lập trình Web', sub: '4 thành viên · Tiến độ 30%', badge: 'Còn 2 tuần', tone: 'amber' as const },
-        { title: 'Nhóm CSDL · SM-901', sub: '5 thành viên · Tiến độ 10%', badge: 'Quá hạn', tone: 'red' as const },
-        { title: 'Nhóm Mạng MT · SM-877', sub: '4 thành viên · Tiến độ 90%', badge: 'Còn 5 ngày', tone: 'amber' as const },
-      ].map((g) => (
+      {loading&&<Text>Đang tải nhóm...</Text>}{!!error&&<Text>{error}</Text>}
+      {groups.filter(group=>`${group.name} ${group.inviteCode}`.toLowerCase().includes(query.toLowerCase())).map((g) => (
         <Card
-          key={g.title}
-          tone={g.tone === 'red' ? 'red' : 'amber'}
-          onPress={() => navigate('a83_admin_group_detail')}
+          key={g.id}
+          tone="amber"
+          onPress={() => {setSelectedGroupId(g.id);navigate('a83_admin_group_detail')}}
         >
           <View style={styles.rowBetween}>
             <View style={{ flex: 1, marginRight: 8 }}>
-              <Text style={styles.rowTitle}>{g.title}</Text>
-              <Text style={styles.sub}>{g.sub}</Text>
+              <Text style={styles.rowTitle}>{g.name} · {g.inviteCode}</Text>
+              <Text style={styles.sub}>{g.memberCount} thành viên</Text>
             </View>
-            <PillBadge label={g.badge} tone={g.tone} />
+            <PillBadge label="Nhóm" tone="amber" />
           </View>
         </Card>
       ))}
@@ -101,10 +92,12 @@ export const A82AdminGroupsScreen: React.FC = () => {
 
 // 83. Chi tiết nhóm Admin
 export const A83AdminGroupDetailScreen: React.FC = () => {
-  const { navigate, showToast } = useNav();
+  const { navigate, showToast,selectedGroupId } = useNav();
+  const [group,setGroup]=useState<StudyGroup|null>(null);const [members,setMembers]=useState<GroupMember[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+  useEffect(()=>{if(!selectedGroupId)return;let active=true;Promise.all([api.groups.adminList(),api.groups.adminMembers(selectedGroupId)]).then(([g,m])=>{if(active){setGroup(g.items.find(item=>item.id===selectedGroupId)||null);setMembers(m.items)}}).catch(()=>{if(active)setError('Không tải được nhóm.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[selectedGroupId]);
   return (
     <ScreenShell
-      title="Đồ án UX/UI · SM-892"
+      title={group?.name||'Chi tiết nhóm'}
       isAdmin
       footer={
         <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -116,40 +109,29 @@ export const A83AdminGroupDetailScreen: React.FC = () => {
           <PrimaryButton
             title="Nhắn trưởng nhóm"
             style={{ flex: 1 }}
-            onPress={() => showToast('Đã gửi thông báo tới trưởng nhóm Quốc Triệu')}
+            onPress={() => showToast('Thông báo tới trưởng nhóm chưa có API gửi.')}
           />
         </View>
       }
     >
+      {loading&&<Text>Đang tải nhóm...</Text>}{!!error&&<Text>{error}</Text>}
       <View style={{ flexDirection: 'row', gap: 10, marginBottom: SPACING.md }}>
-        <StatTile value="5" label="Thành viên" tone="blue" />
-        <StatTile value="65%" label="Tiến độ" tone="blue" />
-        <StatTile value="0" label="Việc quá hạn" tone="amber" />
+        <StatTile value={String(group?.memberCount||0)} label="Thành viên" tone="blue" />
+        <StatTile value="—" label="Tiến độ" tone="blue" />
+        <StatTile value="—" label="Việc quá hạn" tone="amber" />
       </View>
 
       <KeyValueTable
         rows={[
-          { label: 'Môn học', value: 'Thiết kế UX/UI' },
-          { label: 'Trưởng nhóm', value: 'Nguyễn Văn Quốc Triệu' },
-          { label: 'Hạn chính', value: '15/10/2026' },
+          { label: 'Mã nhóm', value: group?.inviteCode||'—' },
+          { label: 'Trưởng nhóm', value: members.find(member=>member.role==='owner')?.displayName||'—' },
+          { label: 'Mô tả', value: group?.description||'—' },
         ]}
       />
 
       <SectionHeader title="Thành viên" />
       <Card>
-        <ListRow
-          icon="person-outline"
-          title="Nguyễn Văn Quốc Triệu"
-          subtitle="Trưởng nhóm"
-          badge={{ label: '2 việc', tone: 'blue' }}
-        />
-        <ListRow
-          icon="person-outline"
-          iconColor={COLORS.teal}
-          title="Lê Văn Cầm"
-          subtitle="Thành viên"
-          badge={{ label: '1 việc', tone: 'blue' }}
-        />
+        {members.map(member=><ListRow key={member.accountId} icon="person-outline" title={member.displayName} subtitle={member.role==='owner'?'Trưởng nhóm':'Thành viên'} />)}
       </Card>
     </ScreenShell>
   );
@@ -157,7 +139,7 @@ export const A83AdminGroupDetailScreen: React.FC = () => {
 
 // 84. Modal Giải tán nhóm
 export const A84DissolveGroupModalScreen: React.FC = () => {
-  const { goBack, navigate, showToast } = useNav();
+  const { goBack, navigate, showToast,selectedGroupId } = useNav();
   return (
     <ConfirmModalOverlay
       backdrop={<A83AdminGroupDetailScreen />}
@@ -166,18 +148,17 @@ export const A84DissolveGroupModalScreen: React.FC = () => {
       message="Toàn bộ bảng việc và tệp đính kèm của nhóm sẽ bị lưu trữ. 5 thành viên sẽ nhận thông báo."
       confirmLabel="Giải tán"
       onCancel={goBack}
-      onConfirm={() => {
-        showToast('Đã giải tán nhóm SM-892');
-        navigate('a82_admin_groups');
-      }}
+      onConfirm={async()=>{try{await api.groups.adminRemove(selectedGroupId);showToast('Đã giải tán nhóm');navigate('a82_admin_groups')}catch{showToast('Không giải tán được nhóm.')}}}
     />
   );
 };
 
 // 85. Quản lý tài liệu
 export const A85AdminDocsScreen: React.FC = () => {
-  const { navigate, showToast } = useNav();
+  const { navigate, showToast,setSelectedDocumentId } = useNav();
   const [tab, setTab] = useState('Tất cả');
+  const [query,setQuery]=useState('');const [docs,setDocs]=useState<DocumentRecord[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+  useEffect(()=>{let active=true;api.documents.adminList().then(result=>{if(active)setDocs(result.items)}).catch(()=>{if(active)setError('Không tải được tài liệu.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
   return (
     <ScreenShell
       title="Quản lý tài liệu"
@@ -187,40 +168,21 @@ export const A85AdminDocsScreen: React.FC = () => {
         <View style={{ gap: 10 }}>
           <PrimaryButton
             title="+ Tạo thư mục môn"
-            onPress={() => showToast('Đã tạo thư mục môn học mới')}
+            onPress={() => showToast('Thư mục môn học chưa có API tạo.')}
           />
           <SecondaryButton
-            title="Kiểm duyệt tài liệu (14)"
+            title="Kiểm duyệt tài liệu"
             onPress={() => navigate('a86_moderate_docs')}
           />
         </View>
       }
     >
-      <InputField placeholder="Tìm tài liệu, thư mục..." icon="search-outline" />
+      <InputField placeholder="Tìm tài liệu, thư mục..." value={query} onChangeText={setQuery} icon="search-outline" />
       <SegmentedTabs items={['Tất cả', 'Môn học', 'Nhóm']} active={tab} onChange={setTab} />
+      {loading&&<Text>Đang tải tài liệu...</Text>}{!!error&&<Text>{error}</Text>}
       <Card>
-        <ListRow
-          icon="folder-outline"
-          title="Slide bài giảng · UX/UI"
-          subtitle="12 tệp · 24 MB"
-          badge={{ label: 'Công khai', tone: 'blue' }}
-          onPress={() => navigate('a86_moderate_docs')}
-        />
-        <ListRow
-          icon="folder-outline"
-          title="Đề cương · UX/UI"
-          subtitle="3 tệp · 6 MB"
-          badge={{ label: 'Công khai', tone: 'blue' }}
-          onPress={() => navigate('a86_moderate_docs')}
-        />
-        <ListRow
-          icon="folder-outline"
-          iconColor={COLORS.teal}
-          title="Bài tập · CSDL"
-          subtitle="8 tệp · 18 MB"
-          badge={{ label: 'Nội bộ', tone: 'gray' }}
-          onPress={() => navigate('a87_storage')}
-        />
+        {docs.filter(doc=>doc.title.toLowerCase().includes(query.toLowerCase())&&(tab==='Tất cả'||(tab==='Môn học'&&doc.visibility==='course')||(tab==='Nhóm'&&doc.visibility==='group'))).map(doc=><ListRow key={doc.id} icon="document-text-outline" title={doc.title} subtitle={`${doc.mimeType} · ${doc.moderationStatus||'pending'}`} badge={{label:doc.visibility,tone:'blue'}} onPress={()=>{setSelectedDocumentId(doc.id);navigate('a86_moderate_docs')}}/>)}
+        {!loading&&!error&&docs.length===0&&<Text>Chưa có tài liệu.</Text>}
       </Card>
     </ScreenShell>
   );
@@ -228,8 +190,11 @@ export const A85AdminDocsScreen: React.FC = () => {
 
 // 86. Kiểm duyệt tài liệu
 export const A86ModerateDocsScreen: React.FC = () => {
-  const { goBack, showToast } = useNav();
-  const [tab, setTab] = useState('Chờ duyệt (14)');
+  const { showToast,goBack,selectedDocumentId } = useNav();
+  const [tab, setTab] = useState('Chờ duyệt');
+  const [doc,setDoc]=useState<DocumentRecord|null>(null);const [reason,setReason]=useState('');const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  useEffect(()=>{let active=true;api.documents.adminList().then(result=>{if(active)setDoc(result.items.find(item=>item.id===selectedDocumentId)||null)}).catch(()=>{if(active)setError('Không tải được tài liệu.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[selectedDocumentId]);
+  const moderate=async(status:'approved'|'rejected')=>{if(!doc)return;try{setBusy(true);await api.documents.moderate(doc.id,status,reason);showToast(status==='approved'?'Đã duyệt tài liệu':'Đã từ chối tài liệu');goBack()}catch{showToast('Không cập nhật được trạng thái kiểm duyệt.')}finally{setBusy(false)}};
   return (
     <ScreenShell
       title="Kiểm duyệt tài liệu"
@@ -239,35 +204,30 @@ export const A86ModerateDocsScreen: React.FC = () => {
           <DangerOutlineButton
             title="Từ chối"
             style={{ flex: 1 }}
-            onPress={() => {
-              showToast('Đã từ chối tài liệu');
-              goBack();
-            }}
+            onPress={()=>moderate('rejected')}
           />
           <PrimaryButton
             title="Duyệt"
             icon="checkmark"
             style={{ flex: 1 }}
-            onPress={() => {
-              showToast('Đã duyệt tài liệu');
-              goBack();
-            }}
+            onPress={()=>moderate('approved')}
           />
         </View>
       }
     >
-      <SegmentedTabs items={['Chờ duyệt (14)', 'Đã duyệt']} active={tab} onChange={setTab} />
+      <SegmentedTabs items={['Chờ duyệt', 'Đã duyệt']} active={tab} onChange={setTab} />
+      {loading&&<Text>Đang tải tài liệu...</Text>}{busy&&<Text>Đang cập nhật...</Text>}{!!error&&<Text>{error}</Text>}
       <Card>
         <View style={styles.rowBetween}>
           <View>
-            <Text style={styles.rowTitle}>Bai-tap-SQL-tuan5.pdf</Text>
-            <Text style={styles.sub}>Tải lên bởi Lê Văn Cầm · 1.2 MB</Text>
+            <Text style={styles.rowTitle}>{doc?.title||'Chưa chọn tài liệu'}</Text>
+            <Text style={styles.sub}>Trạng thái: {doc?.moderationStatus||'—'}</Text>
           </View>
-          <PillBadge label="PDF" tone="blue" />
+          <PillBadge label={doc?.mimeType.split('/').pop()?.toUpperCase()||'TỆP'} tone="blue" />
         </View>
       </Card>
-      <IllustrationCard icon="document-text-outline" title="Xem trước tệp · Trang 1/6" />
-      <InputField label="Lý do từ chối (nếu có)" placeholder="Nhập lý do..." icon="create-outline" />
+      <IllustrationCard icon="document-text-outline" title="Nội dung tệp cần bộ lưu trữ" />
+      <InputField label="Lý do từ chối (nếu có)" value={reason} onChangeText={setReason} placeholder="Nhập lý do..." icon="create-outline" />
     </ScreenShell>
   );
 };
@@ -275,6 +235,9 @@ export const A86ModerateDocsScreen: React.FC = () => {
 // 87. Dung lượng lưu trữ
 export const A87StorageScreen: React.FC = () => {
   const { showToast } = useNav();
+  const [docs,setDocs]=useState<DocumentRecord[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+  useEffect(()=>{let active=true;api.documents.adminList().then(result=>{if(active)setDocs(result.items)}).catch(()=>{if(active)setError('Không tải được thống kê tài liệu.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
+  const categories=[{name:'PDF',count:docs.filter(doc=>doc.mimeType.includes('pdf')).length,color:COLORS.primary},{name:'Slide',count:docs.filter(doc=>doc.mimeType.includes('presentation')).length,color:COLORS.success},{name:'Hình ảnh',count:docs.filter(doc=>doc.mimeType.startsWith('image/')).length,color:COLORS.purple},{name:'Khác',count:docs.filter(doc=>!doc.mimeType.includes('pdf')&&!doc.mimeType.includes('presentation')&&!doc.mimeType.startsWith('image/')).length,color:COLORS.warning}];
   return (
     <ScreenShell
       title="Dung lượng lưu trữ"
@@ -282,30 +245,26 @@ export const A87StorageScreen: React.FC = () => {
       footer={
         <PrimaryButton
           title="Nâng cấp dung lượng"
-          onPress={() => showToast('Đã gửi yêu cầu nâng cấp lên 1 TB')}
+          onPress={() => showToast('Nâng cấp dung lượng chưa có API yêu cầu.')}
         />
       }
     >
+      {loading&&<Text>Đang tải thống kê...</Text>}{!!error&&<Text>{error}</Text>}
       <View style={{ flexDirection: 'row', gap: 10, marginBottom: SPACING.md }}>
-        <StatTile value="412 GB" label="Đã dùng" tone="blue" />
-        <StatTile value="88 GB" label="Còn lại" tone="amber" />
+        <StatTile value={String(docs.length)} label="Metadata tệp" tone="blue" />
+        <StatTile value="—" label="Dung lượng còn" tone="amber" />
       </View>
 
       <Card>
         <Text style={[styles.rowTitle, { marginBottom: 12 }]}>Theo loại tệp</Text>
         <View style={{ gap: 10 }}>
-          {[
-            { name: 'PDF', pct: 48, color: COLORS.primary },
-            { name: 'Slide', pct: 27, color: COLORS.success },
-            { name: 'Hình ảnh', pct: 15, color: COLORS.purple },
-            { name: 'Khác', pct: 10, color: COLORS.warning },
-          ].map((t) => (
+          {categories.map((t) => (
             <View key={t.name}>
               <View style={[styles.rowBetween, { marginBottom: 4 }]}>
                 <Text style={styles.sub}>{t.name}</Text>
-                <Text style={{ fontSize: 12.5, fontWeight: '700', color: t.color }}>{t.pct}%</Text>
+                <Text style={{ fontSize: 12.5, fontWeight: '700', color: t.color }}>{t.count} tệp</Text>
               </View>
-              <ProgressBar percent={t.pct} color={t.color} height={6} />
+              <ProgressBar percent={docs.length?Math.round(t.count/docs.length*100):0} color={t.color} height={6} />
             </View>
           ))}
         </View>
@@ -313,21 +272,7 @@ export const A87StorageScreen: React.FC = () => {
 
       <Card>
         <Text style={[styles.rowTitle, { marginBottom: 12 }]}>Theo khoa</Text>
-        <View style={{ gap: 10 }}>
-          {[
-            { name: 'CNTT', pct: 55, color: COLORS.primary },
-            { name: 'Kinh tế số', pct: 25, color: COLORS.success },
-            { name: 'Ngôn ngữ', pct: 20, color: COLORS.purple },
-          ].map((f) => (
-            <View key={f.name}>
-              <View style={[styles.rowBetween, { marginBottom: 4 }]}>
-                <Text style={styles.sub}>{f.name}</Text>
-                <Text style={{ fontSize: 12.5, fontWeight: '700', color: f.color }}>{f.pct}%</Text>
-              </View>
-              <ProgressBar percent={f.pct} color={f.color} height={6} />
-            </View>
-          ))}
-        </View>
+        <Text style={styles.sub}>Metadata chưa gắn khoa; không thể tính dung lượng theo khoa.</Text>
       </Card>
 
       <Card>

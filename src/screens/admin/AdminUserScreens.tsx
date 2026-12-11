@@ -1,11 +1,8 @@
-import React, { useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View , Ionicons , LinearGradient } from '../../theme/themed-native';
 import {
   AvatarCircle,
   Card,
-  CheckboxRow,
   ConfirmModalOverlay,
   DangerOutlineButton,
   InputField,
@@ -13,28 +10,23 @@ import {
   ListRow,
   PillBadge,
   PrimaryButton,
-  ProgressBar,
   ScreenShell,
   SecondaryButton,
   SectionHeader,
   SegmentedTabs,
   SelectField,
-  ToggleRow,
 } from '../../components/ui';
-import { USER_PROFILE } from '../../data/mockData';
 import { useNav } from '../../navigation/NavigationContext';
 import { COLORS, RADII, SHADOWS, SPACING } from '../../theme/tokens';
+import { api, type ManagedUser } from '../../services/api';
 
 // 67. Quản lý người dùng
 export const A67UsersListScreen: React.FC = () => {
-  const { navigate } = useNav();
+  const { navigate,setSelectedUserId,userStatusFilter } = useNav();
   const [tab, setTab] = useState('Tất cả');
-  const users = [
-    { initials: 'VA', name: 'Nguyễn Văn A', meta: '23123456 · 23IT.B', badge: 'Hoạt động', tone: 'green' as const },
-    { initials: 'VC', name: 'Lê Văn Cầm', meta: '23123470 · 23IT.B', badge: 'Hoạt động', tone: 'green' as const },
-    { initials: 'TT', name: 'Trần Thu Trang', meta: 'Giảng viên · Khoa CNTT', badge: 'GV', tone: 'blue' as const },
-    { initials: 'MT', name: 'Phạm Minh Tuấn', meta: '22123011 · 22IT.A', badge: 'Đã khóa', tone: 'red' as const },
-  ];
+  const [query,setQuery]=useState('');const [users,setUsers]=useState<ManagedUser[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+  useEffect(()=>{let active=true;api.admin.users().then(result=>{if(active)setUsers(result.items)}).catch(()=>{if(active)setError('Không tải được người dùng.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
+  const visible=users.filter(user=>(tab==='Tất cả'||(tab==='Sinh viên'&&user.roles.includes('student'))||(tab==='Giảng viên'&&user.roles.includes('lecturer'))||(tab==='Admin'&&user.roles.some(role=>role==='admin'||role==='super_admin')))&&(userStatusFilter==='all'||user.status===userStatusFilter)&&user.email.toLowerCase().includes(query.toLowerCase()));
 
   return (
     <ScreenShell
@@ -58,22 +50,23 @@ export const A67UsersListScreen: React.FC = () => {
           <PrimaryButton
             title="+ Thêm người dùng"
             style={{ flex: 2 }}
-            onPress={() => navigate('a69_add_user')}
+            onPress={() => {setSelectedUserId('');navigate('a69_add_user')}}
           />
         </View>
       }
     >
-      <InputField placeholder="Tìm theo tên, MSSV, email..." icon="search-outline" />
+      <InputField placeholder="Tìm theo email..." icon="search-outline" value={query} onChangeText={setQuery} />
       <SegmentedTabs items={['Tất cả', 'Sinh viên', 'Giảng viên', 'Admin']} active={tab} onChange={setTab} />
+      {loading&&<Text>Đang tải người dùng...</Text>}{!!error&&<Text>{error}</Text>}
       <Card>
-        {users.map((u) => (
+        {visible.map((u) => (
           <ListRow
-            key={u.name}
+            key={u.id}
             icon="person-outline"
-            title={u.name}
-            subtitle={u.meta}
-            badge={{ label: u.badge, tone: u.tone }}
-            onPress={() => navigate('a68_user_detail')}
+            title={u.email}
+            subtitle={u.roles.join(', ')}
+            badge={{ label: u.status==='active'?'Hoạt động':'Đã khóa', tone: u.status==='active'?'green':'red' }}
+            onPress={() => {setSelectedUserId(u.id);navigate('a68_user_detail')}}
           />
         ))}
       </Card>
@@ -83,7 +76,9 @@ export const A67UsersListScreen: React.FC = () => {
 
 // 68. Chi tiết người dùng
 export const A68UserDetailScreen: React.FC = () => {
-  const { navigate } = useNav();
+  const { navigate,selectedUserId } = useNav();
+  const [user,setUser]=useState<ManagedUser|null>(null);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+  useEffect(()=>{if(!selectedUserId)return;let active=true;api.admin.user(selectedUserId).then(result=>{if(active)setUser(result)}).catch(()=>{if(active)setError('Không tải được tài khoản.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[selectedUserId]);
   return (
     <ScreenShell
       title="Chi tiết người dùng"
@@ -103,22 +98,22 @@ export const A68UserDetailScreen: React.FC = () => {
         </View>
       }
     >
+      {loading&&!!selectedUserId&&<Text>Đang tải tài khoản...</Text>}{!selectedUserId&&<Text>Chưa chọn tài khoản.</Text>}{!!error&&<Text>{error}</Text>}
       <LinearGradient colors={['#155EEF', '#0B46C6']} style={styles.hero}>
-        <AvatarCircle initials={USER_PROFILE.initials} size={54} color="rgba(255,255,255,0.22)" />
-        <Text style={styles.heroName}>{USER_PROFILE.name}</Text>
-        <Text style={styles.heroSub}>MSSV {USER_PROFILE.mssv} · Sinh viên</Text>
+        <AvatarCircle initials={user?.email?.slice(0,2).toUpperCase()||'?'} size={54} color="rgba(255,255,255,0.22)" />
+        <Text style={styles.heroName}>{user?.email||'Tài khoản'}</Text>
+        <Text style={styles.heroSub}>{user?.roles.join(', ')||'—'}</Text>
         <View style={{ marginTop: 8 }}>
-          <PillBadge label="Hoạt động" tone="green" />
+          <PillBadge label={user?.status==='active'?'Hoạt động':'Đã khóa'} tone={user?.status==='active'?'green':'red'} />
         </View>
       </LinearGradient>
 
       <KeyValueTable
         rows={[
-          { label: 'Email', value: USER_PROFILE.email },
-          { label: 'Lớp · Khoa', value: `${USER_PROFILE.className} · CNTT` },
-          { label: 'Đăng nhập gần nhất', value: '26/10/2026 08:12' },
-          { label: 'Số nhóm tham gia', value: '2' },
-          { label: 'Việc hoàn thành', value: '14 / 18' },
+          { label: 'Email', value: user?.email||'—' },
+          { label: 'Mã tài khoản', value: user?.id||'—' },
+          { label: 'Vai trò', value: user?.roles.join(', ')||'—' },
+          { label: 'Trạng thái', value: user?.status||'—' },
         ]}
       />
 
@@ -133,160 +128,106 @@ export const A68UserDetailScreen: React.FC = () => {
 
 // 69. Thêm người dùng
 export const A69AddUserScreen: React.FC = () => {
-  const { goBack, showToast } = useNav();
+  const { goBack, showToast,selectedUserId } = useNav();
   const [role, setRole] = useState('Sinh viên');
+  const [email,setEmail]=useState('');const [password,setPassword]=useState('');const [status,setStatus]=useState<ManagedUser['status']>('active');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  useEffect(()=>{if(!selectedUserId)return;let active=true;api.admin.user(selectedUserId).then(user=>{if(active){setEmail(user.email);setStatus(user.status);setRole(user.roles.includes('super_admin')?'Super Admin':user.roles.includes('admin')?'Admin':user.roles.includes('lecturer')?'Giảng viên':'Sinh viên')}}).catch(()=>{if(active)setError('Không tải được tài khoản để sửa.')});return()=>{active=false}},[selectedUserId]);
+  const save=async()=>{const roles:ManagedUser['roles']=[role==='Super Admin'?'super_admin':role==='Admin'?'admin':role==='Giảng viên'?'lecturer':'student'];try{setBusy(true);setError('');if(selectedUserId)await api.admin.updateUser(selectedUserId,{status,roles});else await api.admin.createUser({email:email.trim(),password,status,roles});showToast('Đã lưu tài khoản');goBack()}catch{setError('Không lưu được tài khoản. Kiểm tra dữ liệu hoặc quyền Super Admin.')}finally{setBusy(false)}};
   return (
     <ScreenShell
       title="Thêm người dùng"
       isAdmin
       footer={
         <PrimaryButton
-          title="Lưu người dùng"
+          title={busy?'Đang lưu...':'Lưu người dùng'}
           icon="checkmark"
-          onPress={() => {
-            showToast('Đã lưu người dùng mới');
-            goBack();
-          }}
+          onPress={save}
         />
       }
     >
-      <InputField label="Họ và tên" defaultValue="Hồ Minh Châu" icon="person-outline" />
-      <InputField label="Email" defaultValue="chau.hm@vku.udn.vn" icon="mail-outline" />
-      <InputField label="MSSV / Mã cán bộ" defaultValue="23123599" icon="key-outline" />
+      {!!error&&<Text>{error}</Text>}
+      <InputField label="Email" value={email} onChangeText={setEmail} icon="mail-outline" />
+      {!selectedUserId&&<InputField label="Mật khẩu ban đầu (tối thiểu 12 ký tự)" value={password} onChangeText={setPassword} icon="key-outline" secure />}
       <Text style={styles.label}>Vai trò</Text>
-      <SegmentedTabs items={['Sinh viên', 'Giảng viên', 'Admin']} active={role} onChange={setRole} />
-      <SelectField label="Lớp / Khoa" value="23IT.C · CNTT" icon="business-outline" />
-      <Card>
-        <ToggleRow icon="mail-outline" title="Gửi email mời kích hoạt" defaultValue />
-      </Card>
+      <SegmentedTabs items={['Sinh viên', 'Giảng viên', 'Admin', 'Super Admin']} active={role} onChange={setRole} />
+      <SegmentedTabs items={['active', 'locked', 'pending_verification']} active={status} onChange={value=>setStatus(value as ManagedUser['status'])} />
+      <Text>Hồ sơ cá nhân được quản lý tại màn thông tin người dùng sau khi tạo tài khoản.</Text>
     </ScreenShell>
   );
 };
 
 // 70. Nhập danh sách CSV
 export const A70ImportUsersScreen: React.FC = () => {
-  const { goBack, showToast } = useNav();
+  const { showToast } = useNav();
+  const [csv,setCsv]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [result,setResult]=useState('');
+  const rows=csv.trim().split(/\r?\n/).filter(Boolean).filter((line,index)=>!(index===0&&line.toLowerCase().startsWith('email,')));
+  const importRows=async()=>{if(rows.length===0){setError('Dán dữ liệu CSV trước khi nhập.');return}try{setBusy(true);setError('');let saved=0;let failed=0;for(const line of rows){const [email,password,roleText]=line.split(',').map(value=>value.trim());const role=(roleText||'student') as ManagedUser['roles'][number];if(!email||!password||!['student','lecturer','admin','super_admin'].includes(role)){failed++;continue}try{await api.admin.createUser({email,password,status:'active',roles:[role]});saved++}catch{failed++}}setResult(`Đã tạo ${saved} tài khoản; ${failed} dòng lỗi.`);showToast(`Đã xử lý ${rows.length} dòng`)}finally{setBusy(false)}};
   return (
     <ScreenShell
       title="Nhập danh sách"
       isAdmin
       footer={
         <PrimaryButton
-          title="Nhập 1.190 dòng hợp lệ"
-          onPress={() => {
-            showToast('Đã nhập thành công 1.190 tài khoản sinh viên');
-            goBack();
-          }}
+          title={busy?'Đang nhập...':`Nhập ${rows.length} dòng`}
+          onPress={importRows}
         />
       }
     >
-      <TouchableOpacity
-        activeOpacity={0.8}
-        onPress={() => showToast('Chọn tệp .csv hoặc .xlsx')}
-        style={styles.dropzone}
-      >
-        <Ionicons name="cloud-upload-outline" size={26} color={COLORS.primary} />
-        <Text style={styles.dropzoneText}>Chọn tệp .csv hoặc .xlsx</Text>
-      </TouchableOpacity>
-
-      <Card>
-        <View style={styles.rowBetween}>
-          <View>
-            <Text style={styles.rowTitle}>sinhvien_K23.csv</Text>
-            <Text style={styles.sub}>1.240 dòng · 86 KB</Text>
-          </View>
-          <PillBadge label="Đã tải" tone="blue" />
-        </View>
-      </Card>
-
-      <Card>
-        <Text style={[styles.rowTitle, { marginBottom: 12 }]}>Kiểm tra dữ liệu</Text>
-        <View style={{ gap: 10 }}>
-          <View>
-            <View style={styles.rowBetween}>
-              <Text style={styles.sub}>Hợp lệ</Text>
-              <Text style={{ fontSize: 12.5, fontWeight: '700', color: COLORS.primary }}>96%</Text>
-            </View>
-            <ProgressBar percent={96} color={COLORS.primary} />
-          </View>
-          <View>
-            <View style={styles.rowBetween}>
-              <Text style={styles.sub}>Trùng email</Text>
-              <Text style={{ fontSize: 12.5, fontWeight: '700', color: COLORS.success }}>3%</Text>
-            </View>
-            <ProgressBar percent={12} color={COLORS.success} />
-          </View>
-          <View>
-            <View style={styles.rowBetween}>
-              <Text style={styles.sub}>Thiếu MSSV</Text>
-              <Text style={{ fontSize: 12.5, fontWeight: '700', color: COLORS.purple }}>1%</Text>
-            </View>
-            <ProgressBar percent={6} color={COLORS.purple} />
-          </View>
-        </View>
-      </Card>
-
-      <Card>
-        <CheckboxRow label="Bỏ qua dòng lỗi" defaultChecked />
-        <ToggleRow icon="mail-outline" title="Gửi email kích hoạt tự động" defaultValue />
-      </Card>
+      <Text>Nhập CSV dạng email,password,role. Quyền admin cần tài khoản Super Admin. Mật khẩu phải có ít nhất 12 ký tự.</Text>
+      <InputField label="Dữ liệu CSV" multiline value={csv} onChangeText={setCsv} placeholder="email,password,role" />
+      {!!error&&<Text>{error}</Text>}{!!result&&<Card><Text>{result}</Text></Card>}
     </ScreenShell>
   );
 };
 
 // 71. Phân quyền & vai trò
 export const A71RolesPermissionsScreen: React.FC = () => {
-  const { goBack, showToast } = useNav();
+  const { goBack, showToast,selectedUserId } = useNav();
   const [role, setRole] = useState('Sinh viên');
+  const [user,setUser]=useState<ManagedUser|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  useEffect(()=>{if(!selectedUserId)return;let active=true;api.admin.user(selectedUserId).then(result=>{if(active){setUser(result);setRole(result.roles.includes('super_admin')?'Super Admin':result.roles.includes('admin')?'Admin':result.roles.includes('lecturer')?'Giảng viên':'Sinh viên')}}).catch(()=>{if(active)setError('Không tải được phân quyền.')});return()=>{active=false}},[selectedUserId]);
+  const save=async()=>{if(!user)return;const roles:ManagedUser['roles']=[role==='Super Admin'?'super_admin':role==='Admin'?'admin':role==='Giảng viên'?'lecturer':'student'];try{setBusy(true);await api.admin.updateUser(user.id,{status:user.status,roles});showToast('Đã lưu vai trò');goBack()}catch{setError('Không lưu được vai trò hoặc thiếu quyền Super Admin.')}finally{setBusy(false)}};
   return (
     <ScreenShell
       title="Phân quyền & vai trò"
       isAdmin
       footer={
         <PrimaryButton
-          title="Lưu phân quyền"
+          title={busy?'Đang lưu...':'Lưu phân quyền'}
           icon="checkmark"
-          onPress={() => {
-            showToast(`Đã lưu phân quyền cho ${role}`);
-            goBack();
-          }}
+          onPress={save}
         />
       }
     >
-      <SegmentedTabs items={['Sinh viên', 'Giảng viên', 'Admin']} active={role} onChange={setRole} />
-      <Card>
-        <ToggleRow icon="calendar-outline" title="Xem lịch học & lịch thi" defaultValue />
-        <ToggleRow icon="people-outline" iconColor={COLORS.warning} title="Tạo & tham gia nhóm" defaultValue />
-        <ToggleRow icon="cloud-upload-outline" iconColor={COLORS.success} title="Tải tài liệu lên" defaultValue />
-        <ToggleRow icon="trash-outline" iconColor={COLORS.danger} title="Xóa tài liệu của người khác" defaultValue={false} />
-        <ToggleRow icon="bar-chart-outline" iconColor={COLORS.purple} title="Xem báo cáo thống kê" defaultValue={false} />
-      </Card>
+      {!!error&&<Text>{error}</Text>}
+      <Text>{user?.email||'Chưa chọn tài khoản'}</Text>
+      <SegmentedTabs items={['Sinh viên', 'Giảng viên', 'Admin', 'Super Admin']} active={role} onChange={setRole} />
+      <Card><Text>Quyền truy cập được áp dụng theo vai trò ở backend. Quyền chi tiết từng thao tác chưa có contract riêng.</Text></Card>
     </ScreenShell>
   );
 };
 
 // 72. Modal Khóa tài khoản
 export const A72LockUserModalScreen: React.FC = () => {
-  const { goBack, navigate, showToast } = useNav();
+  const { goBack, navigate, showToast,selectedUserId } = useNav();
+  const [user,setUser]=useState<ManagedUser|null>(null);
+  useEffect(()=>{if(!selectedUserId)return;let active=true;api.admin.user(selectedUserId).then(result=>{if(active)setUser(result)}).catch(()=>showToast('Không tải được tài khoản.'));return()=>{active=false}},[selectedUserId,showToast]);
   return (
     <ConfirmModalOverlay
       backdrop={<A68UserDetailScreen />}
       icon="lock-closed-outline"
       title="Khóa tài khoản?"
-      message="Phạm Minh Tuấn sẽ không đăng nhập được cho tới khi được mở khóa."
+      message={`${user?.email||'Tài khoản này'} sẽ không đăng nhập được cho tới khi được mở khóa.`}
       confirmLabel="Khóa"
       onCancel={goBack}
-      onConfirm={() => {
-        showToast('Đã khóa tài khoản Phạm Minh Tuấn');
-        navigate('a67_users_list');
-      }}
+      onConfirm={async()=>{if(!user)return;try{await api.admin.updateUser(user.id,{status:'locked',roles:user.roles});showToast('Đã khóa tài khoản');navigate('a67_users_list')}catch{showToast('Không khóa được tài khoản.')}}}
     />
   );
 };
 
 // 73. Lọc người dùng
 export const A73FilterUsersScreen: React.FC = () => {
-  const { goBack, showToast } = useNav();
+  const { goBack, showToast,setUserStatusFilter } = useNav();
   const [status, setStatus] = useState('Tất cả');
   return (
     <ScreenShell
@@ -297,13 +238,13 @@ export const A73FilterUsersScreen: React.FC = () => {
           <SecondaryButton
             title="Đặt lại"
             style={{ flex: 1 }}
-            onPress={() => showToast('Đã đặt lại bộ lọc')}
+            onPress={() => {setStatus('Tất cả');setUserStatusFilter('all');showToast('Đã đặt lại bộ lọc')}}
           />
           <PrimaryButton
             title="Áp dụng"
             style={{ flex: 1 }}
             onPress={() => {
-              showToast('Đã áp dụng bộ lọc');
+              setUserStatusFilter(status==='Hoạt động'?'active':status==='Đã khóa'?'locked':'all');showToast('Đã áp dụng bộ lọc');
               goBack();
             }}
           />
@@ -311,15 +252,11 @@ export const A73FilterUsersScreen: React.FC = () => {
       }
     >
       <SectionHeader title="Vai trò" />
-      <Card>
-        <CheckboxRow label="Sinh viên" defaultChecked />
-        <CheckboxRow label="Giảng viên" defaultChecked={false} />
-        <CheckboxRow label="Admin" defaultChecked={false} />
-      </Card>
+      <Card><Text>Lọc theo vai trò tại các tab trên màn danh sách người dùng.</Text></Card>
       <SectionHeader title="Trạng thái" />
       <SegmentedTabs items={['Tất cả', 'Hoạt động', 'Đã khóa']} active={status} onChange={setStatus} />
-      <SelectField label="Khoa" value="Tất cả khoa" icon="business-outline" />
-      <SelectField label="Khóa" value="K23" icon="ribbon-outline" />
+      <SelectField label="Khoa" value="Chưa hỗ trợ lọc theo khoa" icon="business-outline" />
+      <SelectField label="Khóa" value="Chưa hỗ trợ lọc theo khóa" icon="ribbon-outline" />
     </ScreenShell>
   );
 };

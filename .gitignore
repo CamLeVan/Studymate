@@ -43,4 +43,6 @@ yarn-error.*
 
 100 screen/
 _verify_bundle/
+.theme-export/
+.theme-export-ios/
 

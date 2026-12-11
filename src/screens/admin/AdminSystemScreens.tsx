@@ -1,6 +1,5 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, Text, View , LinearGradient } from '../../theme/themed-native';
 import {
   AvatarCircle,
   Card,
@@ -16,20 +15,25 @@ import {
   SectionHeader,
   ToggleRow,
 } from '../../components/ui';
-import { ADMIN_PROFILE } from '../../data/mockData';
 import { useNav } from '../../navigation/NavigationContext';
 import { COLORS, RADII, SHADOWS, SPACING } from '../../theme/tokens';
+import { api, type ManagedUser, type Profile, type SystemSetting } from '../../services/api';
 
 // 94. Cài đặt hệ thống
 export const A94SystemSettingsScreen: React.FC = () => {
   const { navigate, showToast } = useNav();
+  const [settings,setSettings]=useState<SystemSetting[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+  useEffect(()=>{let active=true;api.admin.settings().then(result=>{if(active)setSettings(result.items)}).catch(()=>{if(active)setError('Không tải được cài đặt hệ thống.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
+  const value=(key:string,defaultValue:boolean)=>{const stored=settings.find(item=>item.key===key)?.value;return typeof stored==='boolean'?stored:defaultValue};
+  const save=async(key:string,next:boolean)=>{try{const updated=await api.admin.saveSetting(key,next);setSettings(current=>[...current.filter(item=>item.key!==key),updated]);showToast('Đã lưu cài đặt hệ thống')}catch{showToast('Không lưu được cài đặt hệ thống.')}};
   return (
     <ScreenShell title="Cài đặt hệ thống" showBack={false} isAdmin adminTab="system">
+      {loading&&<Text>Đang tải cài đặt...</Text>}{!!error&&<Text>{error}</Text>}
       <Card>
         <ListRow
           icon="school-outline"
           title="Thông tin trường & học kỳ"
-          onPress={() => showToast('VKU · Học kỳ 1 2026-2027')}
+          onPress={() => showToast(String(settings.find(item=>item.key==='school.term')?.value||'Chưa cấu hình học kỳ'))}
         />
         <ListRow
           icon="sync-outline"
@@ -57,8 +61,8 @@ export const A94SystemSettingsScreen: React.FC = () => {
       </Card>
 
       <Card>
-        <ToggleRow icon="construct-outline" title="Chế độ bảo trì" defaultValue={false} />
-        <ToggleRow icon="person-add-outline" iconColor={COLORS.warning} title="Cho phép đăng ký mới" defaultValue />
+        <ToggleRow icon="construct-outline" title="Chế độ bảo trì" value={value('maintenance_mode',false)} onValueChange={next=>void save('maintenance_mode',next)} />
+        <ToggleRow icon="person-add-outline" iconColor={COLORS.warning} title="Cho phép đăng ký mới" value={value('registration_enabled',true)} onValueChange={next=>void save('registration_enabled',next)} />
       </Card>
 
       <Card>
@@ -69,7 +73,7 @@ export const A94SystemSettingsScreen: React.FC = () => {
         />
         <ListRow
           icon="person-circle-outline"
-          title="Hồ sơ quản trị (Võ Hoài An)"
+          title="Hồ sơ quản trị"
           onPress={() => navigate('a98_admin_profile')}
         />
       </Card>
@@ -80,6 +84,10 @@ export const A94SystemSettingsScreen: React.FC = () => {
 // 95. Đồng bộ SSO
 export const A95SsoSyncScreen: React.FC = () => {
   const { showToast } = useNav();
+  const [host,setHost]=useState('');const [frequency,setFrequency]=useState('');const [lastRequested,setLastRequested]=useState('');const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  useEffect(()=>{let active=true;api.admin.settings().then(result=>{if(active){setHost(String(result.items.find(item=>item.key==='sso.host')?.value||''));setFrequency(String(result.items.find(item=>item.key==='sso.frequency')?.value||''));setLastRequested(String(result.items.find(item=>item.key==='sso.last_requested_at')?.value||''))}}).catch(()=>{if(active)setError('Không tải được cấu hình SSO.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
+  // TODO: [ADVANCED - MOCKED] Replace recorded sync request with the real SSO adapter.
+  const record=async()=>{try{setBusy(true);setError('');const now=new Date().toISOString();await Promise.all([api.admin.saveSetting('sso.host',host.trim()),api.admin.saveSetting('sso.frequency',frequency.trim()),api.admin.saveSetting('sso.last_requested_at',now)]);setLastRequested(now);showToast('Đã ghi yêu cầu cấu hình; chưa đồng bộ SSO thật.')}catch{setError('Không lưu được cấu hình SSO.')}finally{setBusy(false)}};
   return (
     <ScreenShell
       title="Đồng bộ SSO"
@@ -89,27 +97,28 @@ export const A95SsoSyncScreen: React.FC = () => {
           <SecondaryButton
             title="Kiểm tra kết nối"
             style={{ flex: 1 }}
-            onPress={() => showToast('Kết nối sso.vku.udn.vn ổn định (18ms)')}
+            onPress={() => showToast('Chưa có adapter SSO để kiểm tra kết nối thật.')}
           />
           <PrimaryButton
-            title="Đồng bộ ngay"
+            title={busy?'Đang ghi nhận...':'Đồng bộ ngay'}
             style={{ flex: 1 }}
-            onPress={() => showToast('Đang đồng bộ dữ liệu từ VKU SSO...')}
+            onPress={record}
           />
         </View>
       }
     >
+      {loading&&<Text>Đang tải cấu hình SSO...</Text>}{!!error&&<Text>{error}</Text>}
       <Card tone="green">
         <ListRow
           icon="checkmark-circle-outline"
           iconColor={COLORS.success}
-          title="Kết nối SSO VKU"
-          subtitle="Lần đồng bộ cuối: 26/10 02:00"
-          badge={{ label: 'Hoạt động', tone: 'green' }}
+          title="Cấu hình SSO"
+          subtitle={lastRequested?`Yêu cầu gần nhất: ${new Date(lastRequested).toLocaleString('vi-VN')}`:'Chưa có yêu cầu đồng bộ'}
+          badge={{ label: 'Mock', tone: 'gray' }}
         />
       </Card>
-      <InputField label="Máy chủ SSO" defaultValue="sso.vku.udn.vn" icon="server-outline" />
-      <InputField label="Tần suất đồng bộ" defaultValue="Mỗi 24 giờ" icon="sync-outline" />
+      <InputField label="Máy chủ SSO" value={host} onChangeText={setHost} icon="server-outline" />
+      <InputField label="Tần suất đồng bộ" value={frequency} onChangeText={setFrequency} icon="sync-outline" />
       <Card>
         <ToggleRow icon="calendar-outline" title="Đồng bộ thời khóa biểu" defaultValue />
         <ToggleRow icon="people-outline" iconColor={COLORS.warning} title="Đồng bộ danh sách sinh viên" defaultValue />
@@ -121,6 +130,10 @@ export const A95SsoSyncScreen: React.FC = () => {
 // 96. Sao lưu & khôi phục
 export const A96BackupRestoreScreen: React.FC = () => {
   const { showToast } = useNav();
+  const [lastRequested,setLastRequested]=useState('');const [loading,setLoading]=useState(true);const [error,setError]=useState('');const [busy,setBusy]=useState(false);
+  useEffect(()=>{let active=true;api.admin.settings().then(result=>{if(active)setLastRequested(String(result.items.find(item=>item.key==='backup.last_requested_at')?.value||''))}).catch(()=>{if(active)setError('Không tải được trạng thái sao lưu.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
+  // TODO: [ADVANCED - MOCKED] A storage/backup worker must replace this recorded request.
+  const requestBackup=async()=>{try{setBusy(true);const now=new Date().toISOString();await api.admin.saveSetting('backup.last_requested_at',now);setLastRequested(now);showToast('Đã ghi yêu cầu; chưa tạo bản sao lưu thật.')}catch{setError('Không ghi được yêu cầu sao lưu.')}finally{setBusy(false)}};
   return (
     <ScreenShell
       title="Sao lưu & khôi phục"
@@ -130,24 +143,25 @@ export const A96BackupRestoreScreen: React.FC = () => {
           <SecondaryButton
             title="Khôi phục"
             style={{ flex: 1 }}
-            onPress={() => showToast('Chọn bản sao lưu để khôi phục')}
+            onPress={() => showToast('Chưa có adapter khôi phục bản sao lưu.')}
           />
           <PrimaryButton
-            title="Sao lưu ngay"
+            title={busy?'Đang ghi nhận...':'Sao lưu ngay'}
             icon="checkmark"
             style={{ flex: 1 }}
-            onPress={() => showToast('Đã tạo bản sao lưu mới (3.2 GB)')}
+            onPress={requestBackup}
           />
         </View>
       }
     >
+      {loading&&<Text>Đang tải trạng thái sao lưu...</Text>}{!!error&&<Text>{error}</Text>}
       <Card tone="green">
         <ListRow
           icon="cloud-done-outline"
           iconColor={COLORS.success}
-          title="Bản sao lưu gần nhất"
-          subtitle="26/10/2026 03:00 · 3.2 GB"
-          badge={{ label: 'Thành công', tone: 'green' }}
+          title="Yêu cầu sao lưu gần nhất"
+          subtitle={lastRequested?new Date(lastRequested).toLocaleString('vi-VN'):'Chưa có yêu cầu'}
+          badge={{ label: 'Chưa thực thi', tone: 'gray' }}
         />
       </Card>
       <Card>
@@ -155,24 +169,7 @@ export const A96BackupRestoreScreen: React.FC = () => {
       </Card>
       <InputField label="Giờ sao lưu" defaultValue="03:00" icon="alarm-outline" />
       <SectionHeader title="Lịch sử sao lưu" />
-      <Card tone="green">
-        <ListRow
-          icon="archive-outline"
-          iconColor={COLORS.success}
-          title="25/10/2026 03:00"
-          subtitle="3.1 GB"
-          badge={{ label: 'Thành công', tone: 'green' }}
-        />
-      </Card>
-      <Card tone="green">
-        <ListRow
-          icon="archive-outline"
-          iconColor={COLORS.success}
-          title="24/10/2026 03:00"
-          subtitle="3.1 GB"
-          badge={{ label: 'Thành công', tone: 'green' }}
-        />
-      </Card>
+      <Text>Chưa có bản sao lưu vật lý. Lịch sử sẽ xuất hiện khi adapter sao lưu được tích hợp.</Text>
     </ScreenShell>
   );
 };
@@ -180,6 +177,8 @@ export const A96BackupRestoreScreen: React.FC = () => {
 // 97. Quản trị viên
 export const A97AdminsListScreen: React.FC = () => {
   const { navigate, showToast } = useNav();
+  const [users,setUsers]=useState<ManagedUser[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+  useEffect(()=>{let active=true;api.admin.users().then(result=>{if(active)setUsers(result.items.filter(user=>user.roles.some(role=>role==='admin'||role==='super_admin')))}).catch(()=>{if(active)setError('Không tải được quản trị viên.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
   return (
     <ScreenShell
       title="Quản trị viên"
@@ -187,43 +186,12 @@ export const A97AdminsListScreen: React.FC = () => {
       footer={
         <PrimaryButton
           title="+ Mời quản trị viên"
-          onPress={() => showToast('Gửi lời mời quản trị viên mới')}
+          onPress={() => showToast('Tạo tài khoản quản trị tại màn Quản lý người dùng với quyền Super Admin.')}
         />
       }
     >
-      <Card>
-        <ListRow
-          icon="shield-checkmark-outline"
-          title="Võ Hoài An"
-          subtitle="Super Admin · Phòng Đào tạo"
-          badge={{ label: 'Super', tone: 'blue' }}
-          onPress={() => navigate('a98_admin_profile')}
-        />
-        <ListRow
-          icon="person-outline"
-          iconColor={COLORS.success}
-          title="Đặng Thu Hà"
-          subtitle="Admin · Khoa CNTT"
-          badge={{ label: 'Admin', tone: 'blue' }}
-          onPress={() => navigate('a98_admin_profile')}
-        />
-        <ListRow
-          icon="person-outline"
-          iconColor={COLORS.purple}
-          title="Lý Quốc Khánh"
-          subtitle="Admin · Khoa Kinh tế số"
-          badge={{ label: 'Admin', tone: 'blue' }}
-          onPress={() => navigate('a98_admin_profile')}
-        />
-        <ListRow
-          icon="person-outline"
-          iconColor={COLORS.textMuted}
-          title="Hồ Minh Châu"
-          subtitle="Admin · Phòng CTSV"
-          badge={{ label: 'Tạm dừng', tone: 'gray' }}
-          onPress={() => navigate('a98_admin_profile')}
-        />
-      </Card>
+      {loading&&<Text>Đang tải quản trị viên...</Text>}{!!error&&<Text>{error}</Text>}
+      <Card>{users.map(user=><ListRow key={user.id} icon="shield-checkmark-outline" title={user.email} subtitle={user.roles.join(', ')} badge={{label:user.status==='active'?'Hoạt động':'Đã khóa',tone:user.status==='active'?'blue':'gray'}} onPress={()=>navigate('a67_users_list')}/>)}</Card>
     </ScreenShell>
   );
 };
@@ -231,19 +199,22 @@ export const A97AdminsListScreen: React.FC = () => {
 // 98. Hồ sơ quản trị
 export const A98AdminProfileScreen: React.FC = () => {
   const { navigate, showToast } = useNav();
+  const [profile,setProfile]=React.useState<Profile|null>(null);const [error,setError]=React.useState('');
+  React.useEffect(()=>{let active=true;api.profile.get().then(result=>{if(active)setProfile(result)}).catch(()=>{if(active)setError('Không tải được hồ sơ quản trị.')});return()=>{active=false}},[]);
   return (
     <ScreenShell title="Hồ sơ quản trị" isAdmin adminTab="system">
+      {!!error&&<Text>{error}</Text>}
       <LinearGradient colors={['#155EEF', '#0B46C6']} style={styles.hero}>
-        <AvatarCircle initials={ADMIN_PROFILE.initials} size={56} color="rgba(255,255,255,0.22)" />
-        <Text style={styles.heroName}>{ADMIN_PROFILE.name}</Text>
-        <Text style={styles.heroSub}>{ADMIN_PROFILE.role}</Text>
+        <AvatarCircle initials={profile?.displayName?.slice(0,2).toUpperCase()||'?'} size={56} color="rgba(255,255,255,0.22)" />
+        <Text style={styles.heroName}>{profile?.displayName||'Quản trị viên'}</Text>
+        <Text style={styles.heroSub}>Quản trị viên</Text>
       </LinearGradient>
 
       <KeyValueTable
         rows={[
-          { label: 'Email', value: ADMIN_PROFILE.email },
-          { label: 'Đăng nhập gần nhất', value: ADMIN_PROFILE.lastLogin },
-          { label: 'Xác thực 2 lớp', value: 'Đã bật', pill: 'green' },
+          { label: 'Mã tài khoản', value: profile?.accountId||'—' },
+          { label: 'Số điện thoại', value: profile?.phone||'—' },
+          { label: 'Ngôn ngữ', value: profile?.locale||'—' },
         ]}
       />
 
@@ -279,24 +250,22 @@ export const A98AdminProfileScreen: React.FC = () => {
 // 99. Đổi mật khẩu Admin
 export const A99AdminChangePasswordScreen: React.FC = () => {
   const { goBack, showToast } = useNav();
+  const [current,setCurrent]=React.useState('');const [next,setNext]=React.useState('');const [confirm,setConfirm]=React.useState('');const [busy,setBusy]=React.useState(false);
   return (
     <ScreenShell
       title="Đổi mật khẩu"
       isAdmin
       footer={
         <PrimaryButton
-          title="Cập nhật mật khẩu"
+          title={busy?'Đang cập nhật...':'Cập nhật mật khẩu'}
           icon="checkmark"
-          onPress={() => {
-            showToast('Đã cập nhật mật khẩu quản trị');
-            goBack();
-          }}
+          onPress={async()=>{if(next!==confirm){showToast('Mật khẩu xác nhận không khớp');return}try{setBusy(true);await api.auth.changePassword(current,next);showToast('Đã cập nhật mật khẩu quản trị');goBack()}catch{showToast('Không thể đổi mật khẩu')}finally{setBusy(false)}}}
         />
       }
     >
-      <InputField label="Mật khẩu hiện tại" defaultValue="1234567890" icon="lock-closed-outline" secure />
-      <InputField label="Mật khẩu mới" defaultValue="Admin@VKU2026!" icon="lock-closed-outline" secure />
-      <InputField label="Nhập lại mật khẩu mới" defaultValue="Admin@VKU2026!" icon="lock-closed-outline" secure />
+      <InputField label="Mật khẩu hiện tại" value={current} onChangeText={setCurrent} icon="lock-closed-outline" secure />
+      <InputField label="Mật khẩu mới" value={next} onChangeText={setNext} icon="lock-closed-outline" secure />
+      <InputField label="Nhập lại mật khẩu mới" value={confirm} onChangeText={setConfirm} icon="lock-closed-outline" secure />
       <Card>
         <CheckboxRow label="Tối thiểu 12 ký tự" defaultChecked />
         <CheckboxRow label="Có chữ hoa, chữ số và ký tự đặc biệt" defaultChecked />
@@ -319,10 +288,7 @@ export const A100AdminLogoutModalScreen: React.FC = () => {
       message="Phiên làm việc sẽ kết thúc trên thiết bị này. Thiết bị tin cậy vẫn được ghi nhớ."
       confirmLabel="Đăng xuất"
       onCancel={goBack}
-      onConfirm={() => {
-        showToast('Đã đăng xuất tài khoản quản trị');
-        reset('a61_admin_login');
-      }}
+      onConfirm={async()=>{try{await api.auth.logout()}catch{showToast('Máy chủ chưa xác nhận đăng xuất.')}finally{reset('a61_admin_login')}}}
     />
   );
 };

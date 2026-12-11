@@ -1,27 +1,27 @@
-import React, { useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from '../../theme/themed-native';
 import {
   Card,
   CheckboxRow,
   InputField,
   ListRow,
   MiniBarChart,
-  OtpCodeInput,
   PrimaryButton,
-  ProgressBar,
   ScreenShell,
   SecondaryButton,
   SectionHeader,
   SegmentedTabs,
   StatTile,
 } from '../../components/ui';
-import { ADMIN_PROFILE } from '../../data/mockData';
 import { useNav } from '../../navigation/NavigationContext';
 import { COLORS, SPACING } from '../../theme/tokens';
+import { api, type AuditRecord, type DocumentRecord, type FeedbackRecord, type ManagedUser, type StudyGroup } from '../../services/api';
 
 // 61. Đăng nhập quản trị
 export const A61AdminLoginScreen: React.FC = () => {
   const { navigate, showToast } = useNav();
+  const [email,setEmail]=useState('');const [password,setPassword]=useState('');const [busy,setBusy]=useState(false);
+  const login=async()=>{try{setBusy(true);const session=await api.auth.login(email,password);if(!session.account.roles.some(role=>role==='admin'||role==='super_admin')){await api.auth.logout();throw Error('forbidden')}showToast('Đăng nhập quản trị thành công');navigate('a64_admin_overview')}catch{showToast('Đăng nhập quản trị thất bại hoặc không đủ quyền.')}finally{setBusy(false)}};
   return (
     <ScreenShell
       title="Đăng nhập quản trị"
@@ -29,16 +29,13 @@ export const A61AdminLoginScreen: React.FC = () => {
       isAdmin
       footer={
         <PrimaryButton
-          title="Đăng nhập"
-          onPress={() => {
-            showToast('Yêu cầu xác thực 2 lớp');
-            navigate('a62_admin_2fa');
-          }}
+          title={busy?'Đang đăng nhập...':'Đăng nhập'}
+          onPress={login}
         />
       }
     >
-      <InputField label="Email quản trị" defaultValue={ADMIN_PROFILE.email} icon="mail-outline" />
-      <InputField label="Mật khẩu" defaultValue="12345678" icon="lock-closed-outline" secure />
+      <InputField label="Email quản trị" value={email} onChangeText={setEmail} icon="mail-outline" />
+      <InputField label="Mật khẩu" value={password} onChangeText={setPassword} icon="lock-closed-outline" secure />
       <Card style={{ paddingVertical: 8 }}>
         <CheckboxRow label="Ghi nhớ thiết bị tin cậy" defaultChecked />
       </Card>
@@ -52,8 +49,9 @@ export const A61AdminLoginScreen: React.FC = () => {
 };
 
 // 62. Xác thực 2 lớp
+// TODO: [ADVANCED - MOCKED] TOTP and backup-code verification require a credential enrollment adapter.
 export const A62Admin2FAScreen: React.FC = () => {
-  const { navigate, showToast } = useNav();
+  const { showToast } = useNav();
   return (
     <ScreenShell
       title="Xác thực 2 lớp"
@@ -63,10 +61,7 @@ export const A62Admin2FAScreen: React.FC = () => {
           <PrimaryButton
             title="Xác nhận"
             icon="checkmark"
-            onPress={() => {
-              showToast('Đăng nhập quản trị thành công');
-              navigate('a64_admin_overview');
-            }}
+            onPress={() => showToast('Xác thực 2 lớp chưa được cấu hình trên máy chủ.')}
           />
           <SecondaryButton
             title="Dùng mã dự phòng"
@@ -76,16 +71,15 @@ export const A62Admin2FAScreen: React.FC = () => {
       }
     >
       <Text style={styles.h1}>Nhập mã xác thực</Text>
-      <Text style={styles.sub}>Mở ứng dụng Authenticator và nhập mã 6 số</Text>
-      <OtpCodeInput digits={['3', '8', '2', '9', '', '']} />
-      <Text style={styles.sub}>Mã làm mới sau 00:18</Text>
+      <Text style={styles.sub}>Máy chủ chưa hỗ trợ đăng ký hoặc xác minh mã TOTP. Không có mã mẫu để sử dụng.</Text>
     </ScreenShell>
   );
 };
 
 // 63. Quên mật khẩu Admin
 export const A63AdminForgotScreen: React.FC = () => {
-  const { goBack, showToast } = useNav();
+  const { navigate, showToast,setAuthCode,setAuthEmail,setAuthPurpose } = useNav();
+  const [email,setEmail]=useState('');const [busy,setBusy]=useState(false);
   return (
     <ScreenShell
       title="Quên mật khẩu"
@@ -93,16 +87,13 @@ export const A63AdminForgotScreen: React.FC = () => {
       isAdmin
       footer={
         <PrimaryButton
-          title="Gửi yêu cầu"
+          title={busy?'Đang gửi...':'Gửi yêu cầu'}
           icon="send-outline"
-          onPress={() => {
-            showToast('Đã gửi yêu cầu tới Super Admin');
-            goBack();
-          }}
+          onPress={async()=>{try{setBusy(true);const result=await api.auth.requestReset(email);setAuthEmail(email);setAuthPurpose('reset');setAuthCode(result.code||'');showToast('Đã tiếp nhận yêu cầu đặt lại mật khẩu.');navigate('u21_verify_email')}catch{showToast('Không gửi được yêu cầu.')}finally{setBusy(false)}}}
         />
       }
     >
-      <InputField label="Email quản trị" defaultValue={ADMIN_PROFILE.email} icon="mail-outline" />
+      <InputField label="Email quản trị" value={email} onChangeText={setEmail} icon="mail-outline" />
       <InputField
         label="Lý do"
         multiline
@@ -116,34 +107,32 @@ export const A63AdminForgotScreen: React.FC = () => {
 // 64. Tổng quan Admin
 export const A64AdminOverviewScreen: React.FC = () => {
   const { navigate } = useNav();
+  const [users,setUsers]=useState<ManagedUser[]>([]);const [groups,setGroups]=useState<StudyGroup[]>([]);const [docs,setDocs]=useState<DocumentRecord[]>([]);const [feedback,setFeedback]=useState<FeedbackRecord[]>([]);const [audit,setAudit]=useState<AuditRecord[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');const [now]=useState(()=>Date.now());
+  useEffect(()=>{let active=true;Promise.all([api.admin.users(),api.groups.adminList(),api.documents.adminList(),api.feedback.adminList(),api.admin.audit()]).then(([u,g,d,f,a])=>{if(active){setUsers(u.items);setGroups(g.items);setDocs(d.items);setFeedback(f.items);setAudit(a.items)}}).catch(()=>{if(active)setError('Không tải được tổng quan quản trị.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
+  const pendingDocs=docs.filter(doc=>doc.moderationStatus==='pending').length;const newFeedback=feedback.filter(item=>item.status==='new').length;
+  const recent=audit.filter(item=>now-new Date(item.createdAt).getTime()<86400000);
+  const bars=Array.from({length:7},(_,index)=>{const date=new Date(now-(6-index)*86400000).toISOString().slice(0,10);return {label:date.slice(8),value:audit.filter(item=>item.createdAt.slice(0,10)===date).length*10}});
   return (
     <ScreenShell title="Tổng quan" showBack={false} isAdmin adminTab="overview">
+      {loading&&<Text>Đang tải tổng quan...</Text>}{!!error&&<Text>{error}</Text>}
       <View style={styles.gridRow}>
-        <StatTile value="2.480" label="Người dùng" tone="blue" />
-        <StatTile value="312" label="Nhóm học" tone="blue" />
-        <StatTile value="9.8k" label="Tài liệu" tone="blue" />
+        <StatTile value={String(users.length)} label="Người dùng" tone="blue" />
+        <StatTile value={String(groups.length)} label="Nhóm học" tone="blue" />
+        <StatTile value={String(docs.length)} label="Tài liệu" tone="blue" />
       </View>
       <View style={[styles.gridRow, { marginTop: 10, marginBottom: SPACING.md }]}>
-        <StatTile value="1.126" label="Hoạt động hôm nay" tone="green" />
-        <StatTile value="14" label="Chờ duyệt" tone="amber" />
-        <StatTile value="6" label="Phản hồi mới" tone="blue" />
+        <StatTile value={String(recent.length)} label="Hoạt động hôm nay" tone="green" />
+        <StatTile value={String(pendingDocs)} label="Chờ duyệt" tone="amber" />
+        <StatTile value={String(newFeedback)} label="Phản hồi mới" tone="blue" />
       </View>
 
       <Card onPress={() => navigate('a65_admin_analytics')}>
         <View style={[styles.rowBetween, { marginBottom: 10 }]}>
-          <Text style={styles.cardTitle}>Lượt truy cập 7 ngày</Text>
+          <Text style={styles.cardTitle}>Sự kiện audit 7 ngày (tối đa 100 bản ghi)</Text>
           <Text style={{ fontSize: 12.5, fontWeight: '600', color: COLORS.primary }}>Chi tiết →</Text>
         </View>
         <MiniBarChart
-          bars={[
-            { label: 'T2', value: 50 },
-            { label: 'T3', value: 62 },
-            { label: 'T4', value: 58 },
-            { label: 'T5', value: 74 },
-            { label: 'T6', value: 68 },
-            { label: 'T7', value: 94, active: true },
-            { label: 'CN', value: 45 },
-          ]}
+          bars={bars}
         />
       </Card>
 
@@ -153,8 +142,8 @@ export const A64AdminOverviewScreen: React.FC = () => {
           icon="document-text-outline"
           iconColor={COLORS.warning}
           title="Tài liệu chờ kiểm duyệt"
-          subtitle="14 tệp mới tải lên"
-          badge={{ label: '14', tone: 'amber' }}
+          subtitle={`${pendingDocs} tài liệu chờ duyệt`}
+          badge={{ label: String(pendingDocs), tone: 'amber' }}
           onPress={() => navigate('a86_moderate_docs')}
         />
       </Card>
@@ -162,8 +151,8 @@ export const A64AdminOverviewScreen: React.FC = () => {
         <ListRow
           icon="chatbox-ellipses-outline"
           title="Phản hồi chưa xử lý"
-          subtitle="6 phản hồi từ sinh viên"
-          badge={{ label: '6', tone: 'blue' }}
+          subtitle={`${newFeedback} phản hồi mới`}
+          badge={{ label: String(newFeedback), tone: 'blue' }}
           onPress={() => navigate('a91_feedback_reports')}
         />
       </Card>
@@ -175,46 +164,29 @@ export const A64AdminOverviewScreen: React.FC = () => {
 export const A65AdminAnalyticsScreen: React.FC = () => {
   const { navigate } = useNav();
   const [range, setRange] = useState('30 ngày');
+  const [users,setUsers]=useState<ManagedUser[]>([]);const [audit,setAudit]=useState<AuditRecord[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');const [now]=useState(()=>Date.now());
+  useEffect(()=>{let active=true;Promise.all([api.admin.users(),api.admin.audit()]).then(([u,a])=>{if(active){setUsers(u.items);setAudit(a.items)}}).catch(()=>{if(active)setError('Không tải được dữ liệu thống kê.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
+  const days=range==='7 ngày'?7:range==='30 ngày'?30:180;
+  const events=audit.filter(item=>now-new Date(item.createdAt).getTime()<days*86400000);
+  const bars=Array.from({length:7},(_,index)=>({label:index===6?'CN':`T${index+2}`,value:events.filter(item=>(new Date(item.createdAt).getDay()+6)%7===index).length*10}));
   return (
     <ScreenShell title="Báo cáo thống kê" isAdmin adminTab="overview">
       <SegmentedTabs items={['7 ngày', '30 ngày', 'Học kỳ']} active={range} onChange={setRange} />
+      {loading&&<Text>Đang tải thống kê...</Text>}{!!error&&<Text>{error}</Text>}
 
       <View style={styles.gridRow}>
-        <StatTile value="+186" label="Người dùng mới" tone="blue" />
-        <StatTile value="78%" label="Tỷ lệ hoạt động" tone="green" />
+        <StatTile value={String(users.length)} label="Người dùng" tone="blue" />
+        <StatTile value={String(events.length)} label="Sự kiện ghi nhận" tone="green" />
       </View>
 
       <Card style={{ marginTop: SPACING.md }}>
-        <Text style={[styles.cardTitle, { marginBottom: 10 }]}>Người dùng hoạt động theo tuần</Text>
-        <MiniBarChart
-          bars={[
-            { label: 'T1', value: 55 },
-            { label: 'T2', value: 66 },
-            { label: 'T3', value: 62 },
-            { label: 'T4', value: 72 },
-            { label: 'T5', value: 95, active: true },
-            { label: 'T6', value: 76 },
-          ]}
-        />
+        <Text style={[styles.cardTitle, { marginBottom: 10 }]}>Sự kiện audit trong khoảng đã chọn</Text>
+        <MiniBarChart bars={bars} />
       </Card>
 
       <Card>
         <Text style={[styles.cardTitle, { marginBottom: 12 }]}>Tỷ lệ hoàn thành việc theo khoa</Text>
-        <View style={{ gap: 12 }}>
-          {[
-            { name: 'CNTT', pct: 82, color: COLORS.primary },
-            { name: 'Kinh tế số', pct: 74, color: COLORS.success },
-            { name: 'Ngôn ngữ', pct: 68, color: COLORS.purple },
-          ].map((f) => (
-            <View key={f.name}>
-              <View style={[styles.rowBetween, { marginBottom: 4 }]}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: COLORS.text }}>{f.name}</Text>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: f.color }}>{f.pct}%</Text>
-              </View>
-              <ProgressBar percent={f.pct} color={f.color} height={7} />
-            </View>
-          ))}
-        </View>
+        <Text>Chưa có dữ liệu khoa và việc nhóm theo khoa trên backend.</Text>
       </Card>
 
       <SecondaryButton
@@ -228,34 +200,34 @@ export const A65AdminAnalyticsScreen: React.FC = () => {
 
 // 66. Xuất báo cáo
 export const A66AdminExportScreen: React.FC = () => {
-  const { goBack, showToast } = useNav();
+  const { showToast } = useNav();
   const [kind, setKind] = useState('Người dùng');
-  const [fmt, setFmt] = useState('Excel');
+  const [fmt, setFmt] = useState('CSV');
+  const [preview,setPreview]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  const generate=async()=>{if(fmt!=='CSV'){setError('PDF và Excel cần adapter xuất tệp; chọn CSV để xem dữ liệu thật.');return}try{setBusy(true);setError('');let rows:string[][]=[];if(kind==='Người dùng'){const result=await api.admin.users();rows=[['id','email','status','roles'],...result.items.map(item=>[item.id,item.email,item.status,item.roles.join('|')])]}else if(kind==='Nhóm'){const result=await api.groups.adminList();rows=[['id','name','memberCount'],...result.items.map(item=>[item.id,item.name,String(item.memberCount)])]}else{const result=await api.documents.adminList();rows=[['id','title','mimeType'],...result.items.map(item=>[item.id,item.title,item.mimeType])]}setPreview(rows.map(row=>row.map(value=>`"${value.replaceAll('"','""')}"`).join(',')).join('\n'));showToast('Đã tạo bản xem trước CSV từ API')}catch{setError('Không lấy được dữ liệu báo cáo.')}finally{setBusy(false)}};
   return (
     <ScreenShell
       title="Xuất báo cáo"
       isAdmin
       footer={
         <PrimaryButton
-          title="Xuất báo cáo"
+          title={busy?'Đang tạo...':'Tạo bản CSV'}
           icon="download-outline"
-          onPress={() => {
-            showToast(`Đang xuất báo cáo ${kind} (${fmt})...`);
-            goBack();
-          }}
+          onPress={generate}
         />
       }
     >
       <SectionHeader title="Loại báo cáo" />
       <SegmentedTabs items={['Người dùng', 'Nhóm', 'Tài liệu']} active={kind} onChange={setKind} />
-      <InputField label="Khoảng thời gian" defaultValue="01/09/2026 – 26/10/2026" icon="calendar-outline" />
+      {!!error&&<Text>{error}</Text>}
       <SectionHeader title="Định dạng" />
       <SegmentedTabs items={['PDF', 'Excel', 'CSV']} active={fmt} onChange={setFmt} />
       <Card>
         <CheckboxRow label="Bao gồm biểu đồ" defaultChecked />
         <CheckboxRow label="Ẩn thông tin cá nhân" defaultChecked />
       </Card>
-      <InputField label="Gửi tới email" defaultValue={ADMIN_PROFILE.email} icon="mail-outline" />
+      {!!preview&&<Card><Text selectable>{preview}</Text></Card>}
+      <Text>CSV hiển thị để sao chép. Lưu tệp PDF/Excel và gửi email cần adapter riêng.</Text>
     </ScreenShell>
   );
 };

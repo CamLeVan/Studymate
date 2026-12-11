@@ -1,0 +1,1 @@
+CREATE TABLE quiz_attempts(id UUID PRIMARY KEY,quiz_id UUID NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,answers JSONB NOT NULL,submitted_at TIMESTAMPTZ NOT NULL,UNIQUE(quiz_id,account_id));

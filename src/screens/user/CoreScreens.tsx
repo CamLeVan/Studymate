@@ -1,15 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { SafeAreaView } from 'react-native-safe-area-context';
+ Ionicons , LinearGradient , SafeAreaView } from '../../theme/themed-native';
 import {
   AvatarCircle,
   Card,
@@ -27,9 +23,9 @@ import {
   SegmentedTabs,
   StatTile,
 } from '../../components/ui';
-import { GROUP_MEMBERS, USER_PROFILE } from '../../data/mockData';
 import { useNav } from '../../navigation/NavigationContext';
 import { COLORS, RADII, SHADOWS, SPACING } from '../../theme/tokens';
+import { api, type AssignmentRecord, type Course, type DocumentRecord, type GroupMember, type GroupPost, type NotificationRecord, type Profile, type ScheduleItem, type SectionOffer, type StudyGroup } from '../../services/api';
 
 // 1. Splash
 export const U01SplashScreen: React.FC = () => {
@@ -68,6 +64,14 @@ export const U01SplashScreen: React.FC = () => {
 // 2. Đăng nhập (fixed spacing between Remember & Forgot)
 export const U02LoginScreen: React.FC = () => {
   const { navigate, showToast } = useNav();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const submit = async () => {
+    try { setSubmitting(true); await api.auth.login(email, password); showToast('Đăng nhập thành công'); navigate('u03_home'); }
+    catch { showToast('Không thể đăng nhập. Kiểm tra email hoặc mật khẩu.'); }
+    finally { setSubmitting(false); }
+  };
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg }} edges={['bottom']}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
@@ -87,13 +91,15 @@ export const U02LoginScreen: React.FC = () => {
             <View style={{ marginTop: SPACING.md }}>
               <InputField
                 label="Email"
-                defaultValue={USER_PROFILE.loginEmail}
+                value={email}
+                onChangeText={setEmail}
                 icon="mail-outline"
                 keyboardType="email-address"
               />
               <InputField
                 label="Mật khẩu"
-                defaultValue="12345678"
+                value={password}
+                onChangeText={setPassword}
                 icon="lock-closed-outline"
                 secure
               />
@@ -110,12 +116,9 @@ export const U02LoginScreen: React.FC = () => {
 
             <View style={{ marginTop: SPACING.md, gap: 10 }}>
               <PrimaryButton
-                title="Đăng nhập"
+                title={submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
                 icon="arrow-forward"
-                onPress={() => {
-                  showToast('Đăng nhập thành công');
-                  navigate('u03_home');
-                }}
+                onPress={submit}
               />
 
               <View style={styles.orRow}>
@@ -128,8 +131,7 @@ export const U02LoginScreen: React.FC = () => {
                 title="Đăng nhập bằng tài khoản VKU (SSO)"
                 icon="shield-checkmark-outline"
                 onPress={() => {
-                  showToast('Đang xác thực SSO VKU...');
-                  navigate('u03_home');
+                  showToast('Đăng nhập SSO VKU chưa được cấu hình.');
                 }}
               />
             </View>
@@ -154,19 +156,25 @@ export const U02LoginScreen: React.FC = () => {
 
 // 3. Trang chủ
 export const U03HomeScreen: React.FC = () => {
-  const { navigate } = useNav();
+  const { navigate,setSelectedScheduleItem,setSelectedAssignmentId,setSelectedGroupId } = useNav();
+  const [profile,setProfile]=useState<Profile|null>(null);const [schedule,setSchedule]=useState<ScheduleItem[]>([]);const [assignments,setAssignments]=useState<AssignmentRecord[]>([]);const [groups,setGroups]=useState<StudyGroup[]>([]);const [notifications,setNotifications]=useState<NotificationRecord[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');const [now]=useState(()=>Date.now());
+  useEffect(()=>{let active=true;Promise.all([api.profile.get(),api.schedule.list(new Date(now).toISOString(),new Date(now+7*86400000).toISOString()),api.assignments.list(),api.groups.list(),api.notifications.list()]).then(([p,s,a,g,n])=>{if(active){setProfile(p);setSchedule(s.items);setAssignments(a.items);setGroups(g.items);setNotifications(n.items)}}).catch(()=>{if(active)setError('Không tải được dữ liệu trang chủ.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[now]);
+  const nextClass=schedule.find(item=>item.source==='course'&&new Date(item.endsAt).getTime()>now);
+  const urgent=assignments.filter(item=>item.dueAt&&new Date(item.dueAt).getTime()>=now).sort((a,b)=>new Date(a.dueAt||0).getTime()-new Date(b.dueAt||0).getTime()).slice(0,2);
+  const unread=notifications.filter(item=>!item.readAt).length;
   return (
     <ScreenShell showBack={false} userTab="home">
+      {loading&&<Text>Đang tải trang chủ...</Text>}{!!error&&<Text>{error}</Text>}
       <View style={styles.homeHeader}>
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={() => navigate('u18_profile')}
           style={styles.homeUserLeft}
         >
-          <AvatarCircle initials={USER_PROFILE.initials} size={42} />
+          <AvatarCircle initials={profile?.displayName?.slice(0,2).toUpperCase()||'?'} size={42} />
           <View>
             <Text style={styles.homeGreetingSub}>Xin chào,</Text>
-            <Text style={styles.homeGreetingName}>{USER_PROFILE.name}!</Text>
+            <Text style={styles.homeGreetingName}>{profile?.displayName||'Người dùng'}!</Text>
           </View>
         </TouchableOpacity>
         <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -181,7 +189,7 @@ export const U03HomeScreen: React.FC = () => {
             style={styles.iconBtn}
           >
             <Ionicons name="notifications-outline" size={20} color={COLORS.text} />
-            <View style={styles.notifDot} />
+            {unread>0&&<View style={styles.notifDot} />}
           </TouchableOpacity>
         </View>
       </View>
@@ -195,16 +203,16 @@ export const U03HomeScreen: React.FC = () => {
         <View style={styles.heroClassTop}>
           <View style={styles.livePill}>
             <View style={styles.liveDot} />
-            <Text style={styles.livePillText}>Đang diễn ra</Text>
+            <Text style={styles.livePillText}>{nextClass?'Sắp tới':'Chưa có lịch'}</Text>
           </View>
           <Text style={styles.heroClassNext}>Buổi học kế tiếp</Text>
         </View>
-        <Text style={styles.heroClassTime}>07:30 – 09:00</Text>
-        <Text style={styles.heroClassName}>Thiết kế UX/UI · Phòng A302</Text>
+        <Text style={styles.heroClassTime}>{nextClass?`${new Date(nextClass.startsAt).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})} – ${new Date(nextClass.endsAt).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})}`:'—'}</Text>
+        <Text style={styles.heroClassName}>{nextClass?`${nextClass.title} · ${nextClass.location||'Chưa có phòng'}`:'Chưa có buổi học trong 7 ngày tới'}</Text>
         <View style={styles.heroClassBottom}>
-          <Text style={styles.heroClassRemain}>Còn 35 phút</Text>
+          <Text style={styles.heroClassRemain}>{nextClass?new Date(nextClass.startsAt).toLocaleDateString('vi-VN'):'—'}</Text>
           <TouchableOpacity
-            onPress={() => navigate('u13_course_detail')}
+            onPress={() => {if(nextClass){setSelectedScheduleItem(nextClass);navigate('u26_class_detail')}}}
             style={styles.heroClassBtn}
           >
             <Text style={styles.heroClassBtnText}>Xem chi tiết</Text>
@@ -215,15 +223,15 @@ export const U03HomeScreen: React.FC = () => {
 
       <View style={styles.quickGrid}>
         {[
-          { label: 'Đồ án UX/UI', icon: 'folder-outline' as const, color: COLORS.primary, target: 'u05_group_board' as const },
+          { label: groups[0]?.name||'Nhóm của tôi', icon: 'folder-outline' as const, color: COLORS.primary, target: 'u05_group_board' as const },
           { label: 'Nhóm mới', icon: 'add-circle-outline' as const, color: COLORS.teal, target: 'u31_create_group' as const },
-          { label: 'Thông báo', icon: 'notifications-outline' as const, color: COLORS.warning, badge: '3', target: 'u17_notifications' as const },
+          { label: 'Thông báo', icon: 'notifications-outline' as const, color: COLORS.warning, badge: unread?String(unread):undefined, target: 'u17_notifications' as const },
           { label: 'Tài liệu', icon: 'document-text-outline' as const, color: COLORS.purple, target: 'u08_documents' as const },
         ].map((q) => (
           <TouchableOpacity
             key={q.label}
             activeOpacity={0.78}
-            onPress={() => navigate(q.target)}
+            onPress={() => {if(q.target==='u05_group_board'&&groups[0])setSelectedGroupId(groups[0].id);navigate(q.target)}}
             style={styles.quickItem}
           >
             <View style={[styles.quickIconBox, { backgroundColor: `${q.color}14` }]}>
@@ -247,68 +255,36 @@ export const U03HomeScreen: React.FC = () => {
         onAction={() => navigate('u12_deadlines')}
       />
 
-      <Card tone="red" onPress={() => navigate('u07_task_detail')}>
-        <View style={styles.rowBetween}>
-          <View style={styles.rowIconLeft}>
-            <View style={[styles.badgeSquare, { backgroundColor: COLORS.dangerSoft }]}>
-              <Ionicons name="flag-outline" size={18} color={COLORS.danger} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>Prototype Low-fi UX/UI</Text>
-              <Text style={styles.rowSubtitle}>Đồ án nhóm 5</Text>
-            </View>
-          </View>
-          <PillBadge label="Còn 23 giờ" tone="red" />
-        </View>
-      </Card>
-
-      <Card tone="amber" onPress={() => navigate('u43_my_tasks')}>
-        <View style={styles.rowBetween}>
-          <View style={styles.rowIconLeft}>
-            <View style={[styles.badgeSquare, { backgroundColor: COLORS.warningSoft }]}>
-              <Ionicons name="calendar-outline" size={18} color={COLORS.warning} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>Thực hành SQL Tuần 5</Text>
-              <Text style={styles.rowSubtitle}>Môn Cơ sở dữ liệu</Text>
-            </View>
-          </View>
-          <PillBadge label="Còn 2 ngày" tone="amber" />
-        </View>
-      </Card>
-
-      <Card onPress={() => navigate('u05_group_board')}>
-        <View style={[styles.rowBetween, { marginBottom: 8 }]}>
-          <View>
-            <Text style={styles.rowTitle}>Đồ án nhóm 5</Text>
-            <Text style={styles.rowSubtitle}>Tiến độ chung · SM-892</Text>
-          </View>
-          <Text style={styles.percentBig}>65%</Text>
-        </View>
-        <ProgressBar percent={65} />
-      </Card>
+      {!loading&&urgent.length===0&&<Text>Không có deadline sắp tới.</Text>}
+      {urgent.map(item=><Card key={item.id} tone="amber" onPress={()=>{setSelectedAssignmentId(item.id);navigate('u07_task_detail')}}><View style={styles.rowBetween}><View style={styles.rowIconLeft}><View style={[styles.badgeSquare,{backgroundColor:COLORS.warningSoft}]}><Ionicons name="flag-outline" size={18} color={COLORS.warning}/></View><View style={{flex:1}}><Text style={styles.rowTitle}>{item.title}</Text><Text style={styles.rowSubtitle}>{item.dueAt?new Date(item.dueAt).toLocaleString('vi-VN'):'—'}</Text></View></View><PillBadge label="Sắp hạn" tone="amber"/></View></Card>)}
+      {groups[0]&&<Card onPress={()=>{setSelectedGroupId(groups[0].id);navigate('u05_group_board')}}><View style={[styles.rowBetween,{marginBottom:8}]}><View><Text style={styles.rowTitle}>{groups[0].name}</Text><Text style={styles.rowSubtitle}>{groups[0].memberCount} thành viên · {groups[0].inviteCode}</Text></View></View></Card>}
     </ScreenShell>
   );
 };
 
 // 4. Thời khóa biểu (Tuần)
 export const U04ScheduleWeekScreen: React.FC = () => {
-  const { navigate } = useNav();
-  const [selectedDay, setSelectedDay] = useState(12);
-  const days = [
-    { d: 'T2', n: 12 },
-    { d: 'T3', n: 13 },
-    { d: 'T4', n: 14 },
-    { d: 'T5', n: 15 },
-    { d: 'T6', n: 16 },
-    { d: 'T7', n: 17 },
-  ];
+  const { navigate,setSelectedScheduleItem } = useNav();
+  const [selectedDay, setSelectedDay] = useState(new Date().getDay());
+  const [items, setItems] = useState<ScheduleItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [now] = useState(() => new Date());
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  const mondayTime = monday.getTime();
+  const days = Array.from({length: 6}, (_, index) => { const date = new Date(monday); date.setDate(monday.getDate() + index); return {d:`T${index + 2}`,n:date.getDate(),weekday:date.getDay()}; });
+  useEffect(() => {
+    let active = true;
+    const from = new Date(mondayTime); const to = new Date(mondayTime); to.setDate(to.getDate() + 7);
+    api.schedule.list(from.toISOString(), to.toISOString()).then(result => { if(active) setItems(result.items); }).catch(() => { if(active) setError('Không tải được lịch học.'); }).finally(() => { if(active) setLoading(false); });
+    return () => { active = false; };
+  }, [mondayTime]);
 
   return (
     <View style={{ flex: 1 }}>
       <ScreenShell
         title="Thời khóa biểu"
-        subtitle="Tuần 6 · 12 – 17 tháng 10"
+        subtitle={`Tuần ${monday.getDate()} – ${days[5].n} tháng ${monday.getMonth()+1}`}
         showBack={false}
         userTab="schedule"
         rightElement={
@@ -330,11 +306,11 @@ export const U04ScheduleWeekScreen: React.FC = () => {
 
         <View style={styles.weekStrip}>
           {days.map((item) => {
-            const active = item.n === selectedDay;
+            const active = item.weekday === selectedDay;
             return (
               <TouchableOpacity
                 key={item.n}
-                onPress={() => setSelectedDay(item.n)}
+                onPress={() => setSelectedDay(item.weekday)}
                 style={[styles.dayChip, active && styles.dayChipActive]}
               >
                 <Text style={[styles.dayChipLabel, active && { color: '#FFFFFF' }]}>{item.d}</Text>
@@ -344,24 +320,22 @@ export const U04ScheduleWeekScreen: React.FC = () => {
           })}
         </View>
 
-        <SectionHeader title="Lịch trong tuần" rightText="3 buổi" />
+        <SectionHeader title="Lịch trong tuần" rightText={`${items.length} buổi`} />
+        {loading && <Text>Đang tải lịch học...</Text>}
+        {!!error && <Text>{error}</Text>}
 
-        {[
-          { time: '07:30\n09:00', name: 'Thiết kế UX/UI', room: 'Phòng A302 · Thứ Hai', status: 'Đang diễn ra', tone: 'green' as const, target: 'u13_course_detail' as const },
-          { time: '09:15\n10:45', name: 'Mạng máy tính', room: 'Phòng A105 · Thứ Ba', status: 'Sắp tới', tone: 'blue' as const, target: 'u26_class_detail' as const },
-          { time: '07:30\n09:00', name: 'Lập trình Web', room: 'Phòng C304 · Thứ Tư', status: 'Sắp tới', tone: 'blue' as const, target: 'u26_class_detail' as const },
-        ].map((cls) => (
-          <View key={cls.name} style={styles.scheduleRow}>
-            <Text style={styles.scheduleTime}>{cls.time}</Text>
-            <Card style={{ flex: 1, marginBottom: 0 }} onPress={() => navigate(cls.target)}>
+        {items.map((cls) => (
+          <View key={cls.id} style={styles.scheduleRow}>
+            <Text style={styles.scheduleTime}>{new Date(cls.startsAt).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})}{'\n'}{new Date(cls.endsAt).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})}</Text>
+            <Card style={{ flex: 1, marginBottom: 0 }} onPress={() => {setSelectedScheduleItem(cls);navigate('u26_class_detail')}}>
               <View style={styles.rowBetween}>
                 <View style={{ flex: 1, marginRight: 8 }}>
-                  <Text style={styles.rowTitle}>{cls.name}</Text>
+                  <Text style={styles.rowTitle}>{cls.title}</Text>
                   <Text style={styles.rowSubtitle}>
-                    <Ionicons name="location-outline" size={12} color={COLORS.textMuted} /> {cls.room}
+                    <Ionicons name="location-outline" size={12} color={COLORS.textMuted} /> {cls.location || 'Lịch cá nhân'}
                   </Text>
                 </View>
-                <PillBadge label={cls.status} tone={cls.tone} />
+                <PillBadge label={cls.source === 'personal' ? 'Cá nhân' : 'Lớp học'} tone="blue" />
               </View>
             </Card>
           </View>
@@ -401,15 +375,20 @@ export const U04ScheduleWeekScreen: React.FC = () => {
 
 // Shared Kanban Board builder for screens 5 & 16 (fixes cramped word-wrapping)
 const KanbanBoardView: React.FC<{ synced?: boolean }> = ({ synced = false }) => {
-  const { navigate } = useNav();
-  const pct = synced ? 80 : 65;
+  const { navigate,selectedGroupId,showToast } = useNav();
+  const [group,setGroup]=useState<StudyGroup|null>(null);const [posts,setPosts]=useState<GroupPost[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+  useEffect(()=>{if(!selectedGroupId)return;let active=true;Promise.all([api.groups.get(selectedGroupId),api.groups.posts(selectedGroupId)]).then(([g,p])=>{if(active){setGroup(g);setPosts(p.items)}}).catch(()=>{if(active)setError('Không tải được bảng việc nhóm.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[selectedGroupId]);
+  const tasks=posts.filter(post=>post.kind==='task');
+  const byStatus=(status:'todo'|'in_progress'|'done')=>tasks.filter(task=>(task.taskStatus||'todo')===status);
+  const moveTask=async(task:GroupPost)=>{if(!selectedGroupId)return;const status=task.taskStatus==='todo'?'in_progress':task.taskStatus==='in_progress'?'done':'todo';try{const updated=await api.groups.updateTaskStatus(selectedGroupId,task.id,status);setPosts(current=>current.map(post=>post.id===task.id?updated:post));showToast('Đã cập nhật trạng thái việc nhóm')}catch{showToast('Không cập nhật được trạng thái việc nhóm.')}};
+  const taskCard=(task:GroupPost)=><TouchableOpacity key={task.id} onPress={()=>void moveTask(task)}><Card><PillBadge label="Việc nhóm" tone="blue" /><Text style={styles.kanbanCardTitle}>{task.body}</Text><Text style={styles.kanbanDate}>{new Date(task.createdAt).toLocaleDateString('vi-VN')} · Chạm để chuyển trạng thái</Text></Card></TouchableOpacity>;
 
   return (
     <ScreenShell
-      title="Đồ án UX/UI"
-      subtitle="SM-892 · Nhóm 5"
+      title={group?.name||'Bảng việc nhóm'}
+      subtitle={`${group?.inviteCode||'—'} · ${group?.memberCount||0} thành viên`}
       userTab="groups"
-      rightElement={<PillBadge label="SM-892" tone="blue" />}
+      rightElement={<PillBadge label={group?.inviteCode||'—'} tone="blue" />}
     >
       <SegmentedTabs
         items={['Bảng việc', 'Thành viên', 'Tài liệu']}
@@ -420,12 +399,13 @@ const KanbanBoardView: React.FC<{ synced?: boolean }> = ({ synced = false }) => 
         }}
       />
 
-      {synced ? (
+      {!selectedGroupId&&<Text>Chưa chọn nhóm.</Text>}{loading&&!!selectedGroupId&&<Text>Đang tải bảng việc...</Text>}{!!error&&<Text>{error}</Text>}
+      {synced && !loading && !error && group ? (
         <Card tone="green" style={{ paddingVertical: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Ionicons name="checkmark-circle" size={18} color={COLORS.success} />
             <Text style={{ fontSize: 13, fontWeight: '600', color: COLORS.successText }}>
-              Đã đồng bộ lên nhóm · Tiến độ 80%
+              Dữ liệu nhóm đã đồng bộ
             </Text>
           </View>
         </Card>
@@ -434,14 +414,12 @@ const KanbanBoardView: React.FC<{ synced?: boolean }> = ({ synced = false }) => 
           <View style={[styles.rowBetween, { marginBottom: 8 }]}>
             <Text style={styles.rowTitle}>Tiến độ chung cả nhóm</Text>
             <Text style={{ fontSize: 13.5, fontWeight: '700', color: COLORS.primary }}>
-              {pct}% hoàn thành
+              {byStatus('done').length}/{tasks.length} việc
             </Text>
           </View>
-          <ProgressBar percent={pct} />
+          <ProgressBar percent={tasks.length?Math.round(byStatus('done').length/tasks.length*100):0} />
           <View style={styles.kanbanSummaryPills}>
-            <PillBadge label="2 Đã xong" tone="green" icon="checkmark-circle-outline" />
-            <PillBadge label="1 Đang làm" tone="blue" icon="time-outline" />
-            <PillBadge label="1 Cần làm" tone="amber" icon="flag-outline" />
+            <PillBadge label={`${byStatus('todo').length} Cần làm`} tone="amber" icon="flag-outline" />
           </View>
         </Card>
       )}
@@ -455,48 +433,27 @@ const KanbanBoardView: React.FC<{ synced?: boolean }> = ({ synced = false }) => 
         <View style={styles.kanbanCol}>
           <View style={styles.kanbanColHead}>
             <Text style={styles.kanbanColTitle}>Cần làm</Text>
-            <PillBadge label="1" tone="gray" />
+            <PillBadge label={String(byStatus('todo').length)} tone="gray" />
           </View>
-          <Card onPress={() => navigate('u07_task_detail')}>
-            <PillBadge label="Design" tone="blue" />
-            <Text style={styles.kanbanCardTitle}>Dựng Wireframe Home</Text>
-            <View style={styles.kanbanCardFoot}>
-              <Text style={styles.kanbanDate}>14/10</Text>
-              <AvatarCircle initials="HN" size={24} color="#0E9384" />
-            </View>
-          </Card>
+          {byStatus('todo').map(taskCard)}
         </View>
 
         {/* Column 2 */}
         <View style={styles.kanbanCol}>
           <View style={styles.kanbanColHead}>
             <Text style={styles.kanbanColTitle}>Đang làm</Text>
-            <PillBadge label="1" tone="blue" />
+            <PillBadge label={String(byStatus('in_progress').length)} tone="blue" />
           </View>
-          <Card onPress={() => navigate('u07_task_detail')}>
-            <PillBadge label="UI" tone="teal" />
-            <Text style={styles.kanbanCardTitle}>Dựng Prototype High-Fi</Text>
-            <View style={styles.kanbanCardFoot}>
-              <Text style={styles.kanbanDate}>15/10</Text>
-              <AvatarCircle initials="TC" size={24} color={COLORS.primary} />
-            </View>
-          </Card>
+          {byStatus('in_progress').map(taskCard)}
         </View>
 
         {/* Column 3 */}
         <View style={styles.kanbanCol}>
           <View style={styles.kanbanColHead}>
             <Text style={styles.kanbanColTitle}>Đã xong</Text>
-            <PillBadge label="2" tone="green" />
+            <PillBadge label={String(byStatus('done').length)} tone="green" />
           </View>
-          <Card onPress={() => navigate('u07_task_detail')}>
-            <PillBadge label="Research" tone="purple" />
-            <Text style={styles.kanbanCardTitle}>Nghiên cứu Persona</Text>
-            <View style={styles.kanbanCardFoot}>
-              <Text style={styles.kanbanDate}>10/10</Text>
-              <AvatarCircle initials="LN" size={24} color="#7A5AF8" />
-            </View>
-          </Card>
+          {byStatus('done').map(taskCard)}
         </View>
       </ScrollView>
 
@@ -529,8 +486,9 @@ export const U05GroupBoardScreen: React.FC = () => <KanbanBoardView synced={fals
 
 // 6. Thêm nhiệm vụ (fixed uniform full-width cards)
 export const U06AddTaskScreen: React.FC = () => {
-  const { goBack, showToast, navigate } = useNav();
+  const { goBack, showToast, navigate,selectedGroupId } = useNav();
   const [priority, setPriority] = useState<'Thấp' | 'Trung bình' | 'Cao'>('Trung bình');
+  const [title,setTitle]=useState('');const [description,setDescription]=useState('');const [busy,setBusy]=useState(false);
 
   return (
     <ScreenShell
@@ -538,12 +496,9 @@ export const U06AddTaskScreen: React.FC = () => {
       subtitle="Đồ án UX/UI · Nhóm 5"
       footer={
         <PrimaryButton
-          title="Tạo nhiệm vụ"
+          title={busy?'Đang tạo...':'Tạo nhiệm vụ'}
           icon="checkmark"
-          onPress={() => {
-            showToast('Đã tạo nhiệm vụ mới');
-            navigate('u05_group_board');
-          }}
+          onPress={async()=>{if(!selectedGroupId){showToast('Hãy chọn nhóm trước.');return}try{setBusy(true);await api.groups.createPost(selectedGroupId,'task',`${title.trim()}${description.trim()?` — ${description.trim()}`:''}`);showToast('Đã tạo việc nhóm');navigate('u05_group_board')}catch{showToast('Không tạo được việc nhóm.')}finally{setBusy(false)}}}
         />
       }
     >
@@ -553,13 +508,14 @@ export const U06AddTaskScreen: React.FC = () => {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.contextLabel}>Bạn đang tạo việc cho</Text>
-          <Text style={styles.contextTitle}>Đồ án UX/UI · SM-892</Text>
+          <Text style={styles.contextTitle}>Nhóm đã chọn</Text>
         </View>
       </LinearGradient>
 
       <InputField
         label="Tên nhiệm vụ"
-        defaultValue="Hoàn thiện luồng prototype"
+        value={title}
+        onChangeText={setTitle}
         helper="Viết ngắn gọn để cả nhóm dễ hiểu"
         icon="create-outline"
       />
@@ -627,7 +583,8 @@ export const U06AddTaskScreen: React.FC = () => {
       <InputField
         label="Mô tả / Tiêu chí hoàn thành"
         multiline
-        defaultValue="Màn hình hoàn chỉnh, có prototype và được nhóm review."
+        value={description}
+        onChangeText={setDescription}
         helper="Có thể thêm checklist sau khi tạo việc"
       />
 
@@ -655,8 +612,10 @@ export const U06AddTaskScreen: React.FC = () => {
 
 // 7. Chi tiết công việc
 export const U07TaskDetailScreen: React.FC = () => {
-  const { navigate, showToast, subtasksDone, toggleSubtask } = useNav();
-  const doneCount = (subtasksDone.sub1 ? 1 : 0) + (subtasksDone.sub2 ? 1 : 0);
+  const { navigate,showToast,selectedAssignmentId } = useNav();
+  const [task,setTask]=useState<AssignmentRecord|null>(null);const [loading,setLoading]=useState(true);const [error,setError]=useState('');const [busy,setBusy]=useState(false);
+  useEffect(()=>{if(!selectedAssignmentId)return;let active=true;api.assignments.get(selectedAssignmentId).then(result=>{if(active)setTask(result)}).catch(()=>{if(active)setError('Không tải được bài tập.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[selectedAssignmentId]);
+  const start=async()=>{if(!task)return;try{setBusy(true);await api.assignments.start(task.id);setTask({...task,submissionStatus:'draft'});showToast('Đã bắt đầu làm bài')}catch{setError('Không bắt đầu được bài tập. Kiểm tra quyền ghi danh.')}finally{setBusy(false)}};
 
   return (
     <ScreenShell
@@ -667,77 +626,47 @@ export const U07TaskDetailScreen: React.FC = () => {
         </TouchableOpacity>
       }
       footer={
-        <PrimaryButton
-          title="Đánh dấu hoàn thành"
-          icon="checkmark-circle-outline"
-          onPress={() => {
-            showToast('Đã đồng bộ trạng thái hoàn thành');
-            navigate('u16_group_board_synced');
-          }}
-        />
+        <View style={{gap:8}}>{task?.submissionStatus===undefined&&<SecondaryButton title={busy?'Đang lưu...':'Bắt đầu làm'} onPress={start}/>}<PrimaryButton title="Nộp bài" icon="checkmark-circle-outline" onPress={() => navigate('u40_submit_draft')} /></View>
       }
     >
-      <Text style={styles.screenH1}>Dựng Prototype Low-fi</Text>
+      {loading&&<Text>Đang tải bài tập...</Text>}{!!error&&<Text>{error}</Text>}
+      <Text style={styles.screenH1}>{task?.title||'Chưa chọn bài tập'}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: SPACING.md }}>
-        <PillBadge label="SM-892" tone="blue" />
-        <Text style={styles.rowSubtitle}>Đồ án UX/UI (IT2040)</Text>
+        <PillBadge label="Bài tập" tone="blue" />
+        <Text style={styles.rowSubtitle}>Môn học: {task?.courseId||'—'}</Text>
       </View>
 
       <KeyValueTable
         rows={[
-          { label: 'Trạng thái', value: 'Đang làm', pill: 'blue' },
-          { label: 'Hạn chót', value: '15/10 · Còn 2 ngày', pill: 'amber' },
-          { label: 'Người phụ trách', value: 'Nguyễn Văn Quốc Triệu' },
+          { label: 'Trạng thái', value: task?.submissionStatus==='submitted'?'Đã nộp':task?.submissionStatus==='draft'?'Đang làm':'Chưa nộp', pill: 'blue' },
+          { label: 'Hạn chót', value: task?.dueAt?new Date(task.dueAt).toLocaleString('vi-VN'):'—', pill: 'amber' },
+          { label: 'Mã môn', value: task?.courseId||'—' },
         ]}
       />
 
       <Card>
         <View style={[styles.rowBetween, { marginBottom: 8 }]}>
-          <Text style={styles.rowTitle}>Việc con ({doneCount}/2 hoàn thành)</Text>
-          <Text style={styles.rowSubtitle}>{doneCount * 50}%</Text>
+          <Text style={styles.rowTitle}>Việc con</Text>
+          <Text style={styles.rowSubtitle}>Chưa có dữ liệu</Text>
         </View>
-        <ProgressBar percent={doneCount * 50} />
-        <View style={{ marginTop: 10 }}>
-          <CheckboxRow
-            label="Dựng 5 màn hình chính"
-            checked={subtasksDone.sub1}
-            onToggle={() => toggleSubtask('sub1')}
-          />
-          <CheckboxRow
-            label="Nối luồng tương tác Prototype"
-            checked={subtasksDone.sub2}
-            onToggle={() => toggleSubtask('sub2')}
-          />
-        </View>
+        <ProgressBar percent={0} />
       </Card>
 
       <Card>
         <View style={[styles.rowBetween, { marginBottom: 8 }]}>
-          <Text style={styles.rowTitle}>Tệp đính kèm (2)</Text>
+          <Text style={styles.rowTitle}>Tệp đính kèm</Text>
           <TouchableOpacity onPress={() => navigate('u40_submit_draft')}>
             <Text style={styles.linkText}>Nộp bản nháp</Text>
           </TouchableOpacity>
         </View>
-        <ListRow
-          icon="document-text-outline"
-          title="Slide đề cương.pdf"
-          subtitle="1.8 MB"
-          onPress={() => navigate('u14_file_preview')}
-        />
-        <ListRow
-          icon="link-outline"
-          iconColor={COLORS.purple}
-          title="Link Figma Prototype"
-          subtitle="figma.com/design/N3ZU..."
-          onPress={() => showToast('Đã mở liên kết Figma')}
-        />
+        <Text style={styles.rowSubtitle}>Chưa có tệp đính kèm.</Text>
       </Card>
 
       <Card onPress={() => navigate('u39_task_comments')}>
         <View style={styles.rowBetween}>
           <View style={styles.rowIconLeft}>
             <AvatarCircle initials="C" size={30} color={COLORS.primary} />
-            <Text style={styles.rowSubtitle}>Viết bình luận cho Triệu... (3 bình luận)</Text>
+            <Text style={styles.rowSubtitle}>Xem bình luận bài tập</Text>
           </View>
           <Ionicons name="send" size={18} color={COLORS.primary} />
         </View>
@@ -748,11 +677,13 @@ export const U07TaskDetailScreen: React.FC = () => {
 
 // 8. Tài liệu môn học (fixed full-width storage banner)
 export const U08DocumentsScreen: React.FC = () => {
-  const { navigate, showToast } = useNav();
+  const { navigate, showToast,setSelectedDocumentId } = useNav();
+  const [docs,setDocs]=useState<DocumentRecord[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+  useEffect(()=>{let active=true;api.documents.list().then(result=>{if(active)setDocs(result.items)}).catch(()=>{if(active)setError('Không tải được tài liệu.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
   return (
     <ScreenShell
       title="Tài liệu môn học"
-      subtitle="Học kỳ 1 · 18 tệp"
+      subtitle={`${docs.length} tệp`}
       showBack={false}
       userTab="docs"
       rightElement={
@@ -765,10 +696,10 @@ export const U08DocumentsScreen: React.FC = () => {
         <View style={styles.rowBetween}>
           <View>
             <Text style={styles.storageHeroTitle}>Không gian học tập</Text>
-            <Text style={styles.storageHeroSub}>12,4 MB / 2 GB đã sử dụng</Text>
+            <Text style={styles.storageHeroSub}>{docs.length} metadata tệp đã đồng bộ</Text>
           </View>
           <TouchableOpacity
-            onPress={() => showToast('Đã đồng bộ tài liệu mới nhất')}
+            onPress={async()=>{try{setLoading(true);const result=await api.documents.list();setDocs(result.items);setError('');showToast('Đã đồng bộ danh sách tài liệu')}catch{setError('Không đồng bộ được tài liệu.')}finally{setLoading(false)}}}
             style={styles.syncPill}
           >
             <Text style={styles.syncPillText}>Đồng bộ</Text>
@@ -776,7 +707,7 @@ export const U08DocumentsScreen: React.FC = () => {
         </View>
         <View style={{ marginTop: 12 }}>
           <View style={styles.storageTrack}>
-            <View style={[styles.storageFill, { width: '24%' }]} />
+            <View style={[styles.storageFill, { width: '0%' }]} />
           </View>
         </View>
       </LinearGradient>
@@ -803,46 +734,28 @@ export const U08DocumentsScreen: React.FC = () => {
         actionLabel="Xem tất cả"
         onAction={() => navigate('u44_lecture_slides')}
       />
+      {loading&&<Text>Đang tải tài liệu...</Text>}{!!error&&<Text>{error}</Text>}
       <View style={{ flexDirection: 'row', gap: 12, marginBottom: SPACING.md }}>
         <Card style={{ flex: 1, marginBottom: 0 }} onPress={() => navigate('u44_lecture_slides')}>
           <View style={[styles.badgeSquare, { backgroundColor: COLORS.purpleSoft, marginBottom: 10 }]}>
             <Ionicons name="folder-outline" size={20} color={COLORS.purple} />
           </View>
-          <Text style={styles.rowTitle}>Đồ án UX/UI</Text>
-          <Text style={styles.rowSubtitle}>06 tệp</Text>
+          <Text style={styles.rowTitle}>Tài liệu riêng</Text>
+          <Text style={styles.rowSubtitle}>{docs.filter(doc=>doc.visibility==='private').length} tệp</Text>
         </Card>
         <Card style={{ flex: 1, marginBottom: 0 }} onPress={() => navigate('u44_lecture_slides')}>
           <View style={[styles.badgeSquare, { backgroundColor: COLORS.tealSoft, marginBottom: 10 }]}>
             <Ionicons name="folder-outline" size={20} color={COLORS.teal} />
           </View>
-          <Text style={styles.rowTitle}>Lập trình Web</Text>
-          <Text style={styles.rowSubtitle}>04 tệp</Text>
+          <Text style={styles.rowTitle}>Tài liệu nhóm</Text>
+          <Text style={styles.rowSubtitle}>{docs.filter(doc=>doc.visibility==='group').length} tệp</Text>
         </Card>
       </View>
 
       <SectionHeader title="Vừa cập nhật" rightText="Mới nhất" />
       <Card>
-        <ListRow
-          icon="document-text-outline"
-          iconColor={COLORS.danger}
-          title="Brief đồ án nhóm.pdf"
-          subtitle="Hôm nay · 2,4 MB"
-          onPress={() => navigate('u14_file_preview')}
-        />
-        <ListRow
-          icon="color-palette-outline"
-          iconColor={COLORS.purple}
-          title="High-Fi Prototype.fig"
-          subtitle="Hôm qua · 1,8 MB"
-          onPress={() => navigate('u49_share_doc')}
-        />
-        <ListRow
-          icon="document-outline"
-          iconColor={COLORS.primary}
-          title="Ghi chú buổi họp.docx"
-          subtitle="12 Th10 · 468 KB"
-          onPress={() => navigate('u14_file_preview')}
-        />
+        {docs.slice(0,3).map(doc=><ListRow key={doc.id} icon="document-text-outline" title={doc.title} subtitle={new Date(doc.createdAt).toLocaleDateString('vi-VN')} onPress={()=>{setSelectedDocumentId(doc.id);navigate('u14_file_preview')}}/>)}
+        {!loading&&!error&&docs.length===0&&<Text>Chưa có tài liệu.</Text>}
       </Card>
     </ScreenShell>
   );
@@ -889,40 +802,27 @@ export const U09OnboardingScreen: React.FC = () => {
 
 // 10. Nhóm học
 export const U10GroupsListScreen: React.FC = () => {
-  const { navigate } = useNav();
+  const { navigate,setSelectedGroupId } = useNav();
+  const [groups,setGroups]=useState<StudyGroup[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+  useEffect(()=>{let active=true;api.groups.list().then(result=>{if(active)setGroups(result.items)}).catch(()=>{if(active)setError('Không tải được nhóm học.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
   return (
     <ScreenShell title="Nhóm học" userTab="groups">
-      <Card tone="amber" onPress={() => navigate('u05_group_board')}>
+      {loading&&<Text>Đang tải nhóm học...</Text>}{!!error&&<Text>{error}</Text>}
+      {groups.map(group=><Card key={group.id} tone="amber" onPress={() => {setSelectedGroupId(group.id);navigate('u05_group_board')}}>
         <View style={[styles.rowBetween, { marginBottom: 8 }]}>
           <View style={styles.rowIconLeft}>
             <View style={[styles.badgeSquare, { backgroundColor: '#FFFFFF' }]}>
               <Ionicons name="people-outline" size={20} color={COLORS.warning} />
             </View>
             <View>
-              <Text style={styles.rowTitle}>Đồ án UX/UI · SM-892</Text>
-              <Text style={styles.rowSubtitle}>5 thành viên · Tiến độ 65%</Text>
+              <Text style={styles.rowTitle}>{group.name} · {group.inviteCode}</Text>
+              <Text style={styles.rowSubtitle}>{group.memberCount} thành viên</Text>
             </View>
           </View>
-          <PillBadge label="Còn 3 ngày" tone="amber" />
+          <PillBadge label={group.role==='owner'?'Trưởng nhóm':'Thành viên'} tone="amber" />
         </View>
-        <ProgressBar percent={65} />
-      </Card>
-
-      <Card tone="amber" onPress={() => navigate('u05_group_board')}>
-        <View style={[styles.rowBetween, { marginBottom: 8 }]}>
-          <View style={styles.rowIconLeft}>
-            <View style={[styles.badgeSquare, { backgroundColor: '#FFFFFF' }]}>
-              <Ionicons name="code-slash-outline" size={20} color={COLORS.warning} />
-            </View>
-            <View>
-              <Text style={styles.rowTitle}>Đồ án Lập trình Web</Text>
-              <Text style={styles.rowSubtitle}>4 thành viên · Tiến độ 30%</Text>
-            </View>
-          </View>
-          <PillBadge label="Còn 2 tuần" tone="amber" />
-        </View>
-        <ProgressBar percent={30} />
-      </Card>
+      </Card>)}
+      {!loading&&!error&&groups.length===0&&<Text>Chưa tham gia nhóm học nào.</Text>}
 
       <View style={{ marginTop: SPACING.md, gap: 10 }}>
         <PrimaryButton
@@ -942,30 +842,26 @@ export const U10GroupsListScreen: React.FC = () => {
 // 11. Tham gia nhóm
 export const U11JoinGroupScreen: React.FC = () => {
   const { navigate, showToast } = useNav();
+  const [code,setCode]=useState('');const [busy,setBusy]=useState(false);
   return (
     <ScreenShell
       title="Tham gia nhóm"
       footer={
         <PrimaryButton
-          title="Tham gia nhóm"
-          onPress={() => {
-            showToast('Đã tham gia nhóm SM-892');
-            navigate('u05_group_board');
-          }}
+          title={busy?'Đang tham gia...':'Tham gia nhóm'}
+          onPress={async()=>{try{setBusy(true);await api.groups.joinByCode(code);showToast('Đã tham gia nhóm');navigate('u10_groups_list')}catch{showToast('Mã nhóm không hợp lệ hoặc không thể tham gia.')}finally{setBusy(false)}}}
         />
       }
     >
-      <InputField label="Mã nhóm" defaultValue="SM-892" icon="people-outline" />
+      <InputField label="Mã nhóm" value={code} onChangeText={setCode} icon="people-outline" />
       <Card tone="amber">
         <View style={styles.rowIconLeft}>
           <View style={[styles.badgeSquare, { backgroundColor: '#FFFFFF' }]}>
             <Ionicons name="people-circle-outline" size={22} color={COLORS.warning} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.rowTitle}>Đồ án UX/UI · Lớp 23IT.B</Text>
-            <Text style={styles.rowSubtitle}>
-              Trưởng nhóm: Nguyễn Văn Quốc Triệu{'\n'}5 thành viên · Hạn chính 15/10/2026
-            </Text>
+            <Text style={styles.rowTitle}>Nhập mã lời mời</Text>
+            <Text style={styles.rowSubtitle}>Nhóm sẽ xuất hiện sau khi tham gia thành công.</Text>
           </View>
         </View>
       </Card>
@@ -977,11 +873,14 @@ export const U11JoinGroupScreen: React.FC = () => {
 
 // 12. Deadline
 export const U12DeadlinesScreen: React.FC = () => {
-  const { navigate } = useNav();
+  const { navigate,setSelectedAssignmentId } = useNav();
+  const [now]=useState(()=>Date.now());
+  const [tasks,setTasks]=useState<AssignmentRecord[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+  useEffect(()=>{let active=true;api.assignments.list().then(result=>{if(active)setTasks(result.items.filter(item=>item.submissionStatus!=='submitted'&&!!item.dueAt))}).catch(()=>{if(active)setError('Không tải được hạn nộp.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
   return (
     <ScreenShell
       title="Deadline"
-      subtitle="Tuần này · 4 việc cần chú ý"
+      subtitle={`${tasks.length} việc cần chú ý`}
       userTab="schedule"
       rightElement={
         <TouchableOpacity onPress={() => navigate('u42_task_filter')} style={styles.iconBtn}>
@@ -990,8 +889,8 @@ export const U12DeadlinesScreen: React.FC = () => {
       }
     >
       <View style={styles.weekStrip}>
-        {[14, 15, 16, 17, 18].map((d, i) => {
-          const active = d === 15;
+        {Array.from({length:5},(_,i)=>{const date=new Date();date.setDate(date.getDate()+i);return date.getDate()}).map((d, i) => {
+          const active = i === 0;
           const labels = ['T2', 'T3', 'T4', 'T5', 'T6'];
           return (
             <View key={d} style={[styles.dayChip, active && styles.dayChipActive]}>
@@ -1002,54 +901,35 @@ export const U12DeadlinesScreen: React.FC = () => {
         })}
       </View>
 
+      {loading&&<Text>Đang tải hạn nộp...</Text>}{!!error&&<Text>{error}</Text>}
       <Card tone="amber">
         <View style={styles.rowIconLeft}>
           <Ionicons name="flag" size={18} color={COLORS.warning} />
           <View>
             <Text style={[styles.rowTitle, { color: COLORS.warningText }]}>Ưu tiên hôm nay</Text>
-            <Text style={styles.rowSubtitle}>01 việc chỉ còn dưới 24 giờ</Text>
+            <Text style={styles.rowSubtitle}>{tasks.filter(task=>task.dueAt&&new Date(task.dueAt).getTime()-now<86400000).length} việc dưới 24 giờ</Text>
           </View>
         </View>
       </Card>
 
-      <SectionHeader title="HÔM NAY · THỨ BA, 15 TH10" />
-      <Card onPress={() => navigate('u07_task_detail')}>
-        <View style={styles.rowBetween}>
-          <View>
-            <Text style={styles.rowTitle}>Nộp bản High-Fi v1</Text>
-            <Text style={styles.rowSubtitle}>23:59 · Đồ án UX/UI</Text>
-          </View>
-          <PillBadge label="Còn 8 giờ" tone="red" />
-        </View>
-      </Card>
-      <Card onPress={() => navigate('u43_my_tasks')}>
-        <View style={styles.rowBetween}>
-          <View>
-            <Text style={styles.rowTitle}>Ôn tập chương 3</Text>
-            <Text style={styles.rowSubtitle}>23:59 · Lập trình Web</Text>
-          </View>
-          <PillBadge label="Còn 12 giờ" tone="amber" />
-        </View>
-      </Card>
-
-      <SectionHeader title="TIẾP THEO" />
-      <Card onPress={() => navigate('u43_my_tasks')}>
-        <View style={styles.rowBetween}>
-          <View>
-            <Text style={styles.rowTitle}>Nộp báo cáo nhóm</Text>
-            <Text style={styles.rowSubtitle}>T5 17/10 · 23:59 · Kỹ năng mềm</Text>
-          </View>
-          <PillBadge label="2 ngày" tone="blue" />
-        </View>
-      </Card>
+      <SectionHeader title="SẮP ĐẾN HẠN" />
+      {tasks.map(task=><Card key={task.id} onPress={()=>{setSelectedAssignmentId(task.id);navigate('u07_task_detail')}}><View style={styles.rowBetween}><View><Text style={styles.rowTitle}>{task.title}</Text><Text style={styles.rowSubtitle}>{task.dueAt?new Date(task.dueAt).toLocaleString('vi-VN'):'—'}</Text></View><PillBadge label="Chưa nộp" tone="amber" /></View></Card>)}
+      {!loading&&!error&&tasks.length===0&&<Text>Chưa có bài tập sắp đến hạn.</Text>}
     </ScreenShell>
   );
 };
 
 // 13. Chi tiết môn học
 export const U13CourseDetailScreen: React.FC = () => {
-  const { navigate } = useNav();
+  const { navigate,showToast,selectedCourseId } = useNav();
   const [tab, setTab] = useState('Tổng quan');
+  const [course,setCourse]=useState<Course|null>(null);
+  const [sections,setSections]=useState<SectionOffer[]>([]);const [sectionLoading,setSectionLoading]=useState(true);const [sectionError,setSectionError]=useState('');const [busySectionId,setBusySectionId]=useState('');
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+  useEffect(()=>{let active=true;api.courses.list().then(result=>{if(active)setCourse(result.items.find(item=>item.id===selectedCourseId)||result.items[0]||null)}).catch(()=>{if(active)setError('Không tải được môn học.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[selectedCourseId]);
+  useEffect(()=>{if(!course)return;let active=true;api.sections.forCourse(course.id).then(result=>{if(active)setSections(result.items)}).catch(()=>{if(active)setSectionError('Không tải được lớp học phần.')}).finally(()=>{if(active)setSectionLoading(false)});return()=>{active=false}},[course]);
+  const changeSection=async(section:SectionOffer)=>{if(!course)return;try{setBusySectionId(section.id);setSectionError('');if(section.isEnrolled)await api.sections.unenroll(section.id);else await api.sections.enroll(section.id);const result=await api.sections.forCourse(course.id);setSections(result.items);showToast(section.isEnrolled?'Đã rút khỏi lớp':'Đã ghi danh lớp')}catch{setSectionError('Không ghi danh được. Kiểm tra sức chứa, trạng thái lớp và quyền đăng ký môn.')}finally{setBusySectionId('')}};
   return (
     <ScreenShell
       title="Chi tiết môn học"
@@ -1062,14 +942,16 @@ export const U13CourseDetailScreen: React.FC = () => {
         />
       }
     >
+      {loading && <Text>Đang tải môn học...</Text>}
+      {!!error && <Text>{error}</Text>}
       <Card>
         <View style={styles.rowIconLeft}>
           <View style={[styles.badgeSquare, { backgroundColor: COLORS.primarySoft }]}>
             <Ionicons name="book-outline" size={20} color={COLORS.primary} />
           </View>
           <View>
-            <Text style={styles.rowTitle}>Thiết kế UX/UI (IT2040)</Text>
-            <Text style={styles.rowSubtitle}>3 tín chỉ</Text>
+            <Text style={styles.rowTitle}>{course?`${course.title} (${course.code})`:'Chưa có môn học'}</Text>
+            <Text style={styles.rowSubtitle}>{course?.credits ?? 0} tín chỉ</Text>
           </View>
         </View>
       </Card>
@@ -1085,28 +967,28 @@ export const U13CourseDetailScreen: React.FC = () => {
 
       <KeyValueTable
         rows={[
-          { label: 'Giảng viên', value: 'ThS. Trần Lê Quỳnh' },
-          { label: 'Lịch học', value: 'Thứ Hai · 07:30 – 09:00' },
-          { label: 'Phòng', value: 'A302' },
+          { label: 'Mã môn', value: course?.code || '—' },
+          { label: 'Số tín chỉ', value: String(course?.credits ?? 0) },
+          { label: 'Mô tả', value: course?.description || '—' },
         ]}
       />
-
-      <SectionHeader title="Bài tập (3)" />
-      <Card tone="amber" onPress={() => navigate('u07_task_detail')}>
-        <Text style={styles.rowTitle}>Đồ án nhóm: Prototype Low-fi</Text>
-        <Text style={styles.rowSubtitle}>Hạn 15/10/2026</Text>
-      </Card>
-      <Card tone="amber" onPress={() => navigate('u43_my_tasks')}>
-        <Text style={styles.rowTitle}>Bài tập cá nhân 2</Text>
-        <Text style={styles.rowSubtitle}>Hạn 20/10/2026</Text>
-      </Card>
+      <SectionHeader title="Bài tập" actionLabel="Xem tất cả" onAction={()=>navigate('u43_my_tasks')} />
+      <SectionHeader title="Lớp học phần" />
+      {sectionLoading&&!!course&&<Text>Đang tải lớp học phần...</Text>}{!!sectionError&&<Text>{sectionError}</Text>}
+      {!sectionLoading&&!sectionError&&!!course&&sections.length===0&&<Text>Chưa có lớp học phần cho môn này.</Text>}
+      {sections.map(section=><Card key={section.id}><Text style={styles.rowTitle}>{section.code}</Text><Text style={styles.rowSubtitle}>{section.enrolledCount}/{section.capacity} sinh viên · {section.status==='open'?'Đang mở':'Đã đóng'}</Text><SecondaryButton title={busySectionId===section.id?'Đang lưu...':section.isEnrolled?'Rút khỏi lớp':'Ghi danh lớp'} onPress={()=>changeSection(section)}/></Card>)}
     </ScreenShell>
   );
 };
 
 // 14. Xem trước tệp
 export const U14FilePreviewScreen: React.FC = () => {
-  const { navigate, showToast } = useNav();
+  const { navigate, showToast,selectedDocumentId } = useNav();
+  const [doc,setDoc]=useState<DocumentRecord|null>(null);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+  const [saved,setSaved]=useState(false);const [sampleText,setSampleText]=useState('');
+  useEffect(()=>{if(!selectedDocumentId)return;let active=true;Promise.all([api.documents.get(selectedDocumentId),api.documents.bookmarks()]).then(([result,bookmarks])=>{if(active){setDoc(result);setSaved(bookmarks.items.some(item=>item.id===result.id))}}).catch(()=>{if(active)setError('Không tải được tài liệu.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[selectedDocumentId]);
+  const toggleSaved=async()=>{if(!doc)return;try{if(saved)await api.documents.unbookmark(doc.id);else await api.documents.bookmark(doc.id);setSaved(!saved)}catch{showToast('Không cập nhật được tài liệu đã lưu.')}};
+  const download=async()=>{if(!doc)return;try{const file=await api.documents.mockDownload(doc.id);setSampleText(decodeURIComponent(file.downloadUrl.split(',').slice(1).join(',')));showToast('Đã nhận tệp mẫu từ máy chủ.')}catch{showToast('Không nhận được tệp mẫu.')}};
   return (
     <ScreenShell
       title="Xem trước tệp"
@@ -1116,16 +998,17 @@ export const U14FilePreviewScreen: React.FC = () => {
         </TouchableOpacity>
       }
     >
+      {loading&&<Text>Đang tải thông tin tài liệu...</Text>}{!!error&&<Text>{error}</Text>}
       <Card>
         <View style={styles.rowBetween}>
           <View style={styles.rowIconLeft}>
-            <PillBadge label="PDF" tone="red" />
+            <PillBadge label={doc?.mimeType.split('/').pop()?.toUpperCase()||'TỆP'} tone="red" />
             <View>
-              <Text style={styles.rowTitle}>Brief đồ án nhóm.pdf</Text>
-              <Text style={styles.rowSubtitle}>2,4 MB · Cập nhật 2 giờ trước</Text>
+              <Text style={styles.rowTitle}>{doc?.title||'Chưa chọn tài liệu'}</Text>
+              <Text style={styles.rowSubtitle}>{doc?new Date(doc.createdAt).toLocaleString('vi-VN'):'—'}</Text>
             </View>
           </View>
-          <PillBadge label="Đã lưu" tone="green" icon="checkmark" />
+          <TouchableOpacity onPress={toggleSaved}><PillBadge label={saved?'Đã lưu':'Lưu tệp'} tone="green" icon="checkmark" /></TouchableOpacity>
         </View>
       </Card>
 
@@ -1134,12 +1017,12 @@ export const U14FilePreviewScreen: React.FC = () => {
           STUDYMATE
         </Text>
         <Text style={{ fontSize: 18, fontWeight: '800', color: COLORS.text, marginTop: 4, marginBottom: 14 }}>
-          BRIEF ĐỒ ÁN UX/UI
+          {doc?.title||'Chưa có nội dung xem trước'}
         </Text>
         <View style={{ backgroundColor: COLORS.primarySoft, borderRadius: 12, padding: 14, marginBottom: 16 }}>
           <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.primary }}>Mục tiêu chính</Text>
           <Text style={{ fontSize: 12.5, color: COLORS.textSecondary, marginTop: 4, lineHeight: 18 }}>
-            Giúp sinh viên chủ động theo dõi lịch học, bài tập nhóm và deadline một cách trực quan.
+            {sampleText||'Nhấn Tải xuống để nhận nội dung tệp mẫu từ Mock Adapter.'}
           </Text>
         </View>
         <View style={{ gap: 10 }}>
@@ -1148,7 +1031,7 @@ export const U14FilePreviewScreen: React.FC = () => {
           <View style={[styles.skeletonBar, { width: '90%' }]} />
         </View>
         <View style={{ alignItems: 'center', marginTop: 24 }}>
-          <PillBadge label="Trang 1 / 12" tone="gray" />
+          <PillBadge label={sampleText?'Bản mẫu':'Chưa tải bản mẫu'} tone="gray" />
         </View>
       </Card>
 
@@ -1157,7 +1040,7 @@ export const U14FilePreviewScreen: React.FC = () => {
           title="Tải xuống"
           icon="download-outline"
           style={{ flex: 1 }}
-          onPress={() => showToast('Đã tải xuống Brief đồ án nhóm.pdf')}
+          onPress={download}
         />
         <SecondaryButton
           title="Chia sẻ"
@@ -1172,11 +1055,13 @@ export const U14FilePreviewScreen: React.FC = () => {
 
 // 15. Thành viên nhóm
 export const U15GroupMembersScreen: React.FC = () => {
-  const { navigate } = useNav();
+  const { navigate,selectedGroupId } = useNav();
+  const [group,setGroup]=useState<StudyGroup|null>(null);const [members,setMembers]=useState<GroupMember[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+  useEffect(()=>{if(!selectedGroupId)return;let active=true;Promise.all([api.groups.get(selectedGroupId),api.groups.members(selectedGroupId)]).then(([g,m])=>{if(active){setGroup(g);setMembers(m.items)}}).catch(()=>{if(active)setError('Không tải được thành viên nhóm.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[selectedGroupId]);
   return (
     <ScreenShell
       title="Thành viên"
-      subtitle="Đồ án UX/UI · SM-892"
+      subtitle={`${group?.name||'Nhóm'} · ${group?.inviteCode||'—'}`}
       userTab="groups"
       rightElement={
         <TouchableOpacity onPress={() => navigate('u32_invite_members')} style={styles.iconBtn}>
@@ -1184,24 +1069,25 @@ export const U15GroupMembersScreen: React.FC = () => {
         </TouchableOpacity>
       }
     >
+      {!selectedGroupId&&<Text>Chưa chọn nhóm.</Text>}{loading&&!!selectedGroupId&&<Text>Đang tải thành viên...</Text>}{!!error&&<Text>{error}</Text>}
       <LinearGradient colors={['#155EEF', '#0B46C6']} style={styles.storageHero}>
         <View style={styles.rowBetween}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.storageHeroTitle}>Nhóm 5 đang đúng tiến độ</Text>
-            <Text style={styles.storageHeroSub}>5 thành viên · 65% hoàn thành</Text>
+            <Text style={styles.storageHeroTitle}>{group?.name||'Đang tải nhóm...'}</Text>
+            <Text style={styles.storageHeroSub}>{group?.memberCount||0} thành viên</Text>
           </View>
           <PillBadge label="Khỏe" tone="green" icon="checkmark-circle" />
         </View>
         <View style={{ marginTop: 12 }}>
           <View style={styles.storageTrack}>
-            <View style={[styles.storageFill, { width: '65%' }]} />
+            <View style={[styles.storageFill, { width: '0%' }]} />
           </View>
         </View>
       </LinearGradient>
 
       <View style={{ flexDirection: 'row', gap: 12, marginBottom: SPACING.md }}>
-        <StatTile value="05" label="Thành viên" tone="blue" />
-        <StatTile value="11" label="Việc đã xong" tone="green" />
+        <StatTile value={String(group?.memberCount||0)} label="Thành viên" tone="blue" />
+        <StatTile value="—" label="Việc đã xong" tone="green" />
       </View>
 
       <SectionHeader
@@ -1210,16 +1096,7 @@ export const U15GroupMembersScreen: React.FC = () => {
         onAction={() => navigate('u34_group_activity')}
       />
       <Card>
-        {GROUP_MEMBERS.slice(0, 4).map((m) => (
-          <ListRow
-            key={m.id}
-            title={m.name}
-            subtitle={`${m.role} · ${m.openTasks} việc đang mở`}
-            onPress={() => navigate('u33_group_settings')}
-            iconColor={m.color}
-            icon="person-outline"
-          />
-        ))}
+        {members.map(member=><ListRow key={member.accountId} title={member.displayName} subtitle={member.role==='owner'?'Trưởng nhóm':'Thành viên'} onPress={()=>navigate('u33_group_settings')} icon="person-outline" />)}
       </Card>
     </ScreenShell>
   );
@@ -1230,47 +1107,23 @@ export const U16GroupBoardSyncedScreen: React.FC = () => <KanbanBoardView synced
 
 // 17. Thông báo (fixed active tab to home & clean header)
 export const U17NotificationsScreen: React.FC = () => {
-  const { navigate } = useNav();
+  const { showToast } = useNav();
   const [tab, setTab] = useState('Tất cả');
+  const [items,setItems]=useState<NotificationRecord[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+  useEffect(()=>{let active=true;api.notifications.list().then(result=>{if(active)setItems(result.items)}).catch(()=>{if(active)setError('Không tải được thông báo.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
+  const read=async(item:NotificationRecord)=>{if(item.readAt)return;try{await api.notifications.markRead(item.id);setItems(current=>current.map(n=>n.id===item.id?{...n,readAt:new Date().toISOString()}:n))}catch{showToast('Không đánh dấu đã đọc được.')}};
+  const remove=async(item:NotificationRecord)=>{try{await api.notifications.remove(item.id);setItems(current=>current.filter(n=>n.id!==item.id))}catch{showToast('Không xóa được thông báo.')}};
+  const visible=items.filter(item=>tab==='Tất cả'||(tab==='Đã đọc'?Boolean(item.readAt):!item.readAt));
   return (
     <ScreenShell
       title="Thông báo"
-      subtitle="03 thông báo chưa đọc"
+      subtitle={`${items.filter(item=>!item.readAt).length} thông báo chưa đọc`}
       userTab="home"
     >
       <SegmentedTabs items={['Tất cả', 'Cần xử lý', 'Đã đọc']} active={tab} onChange={setTab} />
-
-      <Card tone="red" onPress={() => navigate('u12_deadlines')}>
-        <View style={styles.rowBetween}>
-          <View style={styles.rowIconLeft}>
-            <Ionicons name="alert-circle" size={19} color={COLORS.danger} />
-            <Text style={[styles.rowTitle, { color: COLORS.dangerText }]}>
-              Một deadline cần bạn xác nhận hôm nay
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={COLORS.danger} />
-        </View>
-      </Card>
-
-      <SectionHeader title="HÔM NAY" />
-      <Card tone="red" onPress={() => navigate('u07_task_detail')}>
-        <Text style={styles.rowTitle}>Nhiệm vụ sắp đến hạn</Text>
-        <Text style={styles.rowSubtitle}>High-Fi v1 còn 8 giờ. Hãy cập nhật tiến độ cho nhóm.</Text>
-        <Text style={[styles.rowSubtitle, { color: COLORS.danger, marginTop: 4 }]}>08:42</Text>
-      </Card>
-
-      <Card tone="blue" onPress={() => navigate('u39_task_comments')}>
-        <Text style={styles.rowTitle}>Triệu đã phản hồi</Text>
-        <Text style={styles.rowSubtitle}>Đã thêm nhận xét vào Prototype - Màn 05.</Text>
-        <Text style={[styles.rowSubtitle, { color: COLORS.primary, marginTop: 4 }]}>07:30</Text>
-      </Card>
-
-      <SectionHeader title="HÔM QUA" />
-      <Card tone="purple" onPress={() => navigate('u14_file_preview')}>
-        <Text style={styles.rowTitle}>Tài liệu mới được chia sẻ</Text>
-        <Text style={styles.rowSubtitle}>Brief đồ án nhóm.pdf đã có trong thư viện chung.</Text>
-        <Text style={[styles.rowSubtitle, { color: COLORS.purple, marginTop: 4 }]}>Hôm qua · 20:15</Text>
-      </Card>
+      {loading&&<Text>Đang tải thông báo...</Text>}{!!error&&<Text>{error}</Text>}
+      {!loading&&!error&&visible.length===0&&<Text>Không có thông báo.</Text>}
+      {visible.map(item=><Card key={item.id} tone={item.readAt?'blue':'red'} onPress={()=>void read(item)}><Text style={styles.rowTitle}>{item.title}</Text><Text style={styles.rowSubtitle}>{item.body}</Text><Text style={styles.rowSubtitle}>{new Date(item.createdAt).toLocaleString('vi-VN')} · {item.readAt?'Đã đọc':'Chạm để đánh dấu đã đọc'}</Text><SecondaryButton title="Xóa" onPress={()=>void remove(item)}/></Card>)}
     </ScreenShell>
   );
 };
@@ -1278,13 +1131,19 @@ export const U17NotificationsScreen: React.FC = () => {
 // 18. Cá nhân
 export const U18ProfileScreen: React.FC = () => {
   const { navigate } = useNav();
+  const [profile,setProfile]=useState<Profile|null>(null);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+  useEffect(()=>{let active=true;api.profile.get().then(result=>{if(active)setProfile(result)}).catch(()=>{if(active)setError('Không tải được hồ sơ.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
   return (
     <ScreenShell title="Cá nhân" showBack={false} userTab="profile">
+      {loading && <Text>Đang tải hồ sơ...</Text>}
+      {!!error && <Text>{error}</Text>}
       <LinearGradient colors={['#155EEF', '#0B46C6']} style={styles.profileBanner}>
-        <AvatarCircle initials={USER_PROFILE.initials} size={58} color="rgba(255,255,255,0.22)" />
-        <Text style={styles.profileBannerName}>{USER_PROFILE.name}</Text>
+        <AvatarCircle initials={profile?.displayName?.slice(0,2).toUpperCase()||'?'} size={58} color="rgba(255,255,255,0.22)" />
+        <Text style={styles.profileBannerName}>{profile?.displayName||'Người dùng'}</Text>
         <Text style={styles.profileBannerMeta}>
-          MSSV: {USER_PROFILE.mssv} · {USER_PROFILE.faculty}
+          MSSV: {profile?.studentCode||'—'}
         </Text>
       </LinearGradient>
 
