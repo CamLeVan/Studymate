@@ -20,7 +20,7 @@
 
 ### Bước 1: Clone repository
 ```bash
-git clone https://github.com/Techssss/Studymate.git
+git clone https://github.com/CamLeVan/Studymate.git
 cd Studymate
 ```
 
@@ -101,7 +101,24 @@ Sau khi chạy `npm run seed:qa` ở Bước 3, dùng các tài khoản local sa
 
 - **Dữ liệu mẫu đã seed sẵn:** hồ sơ `QA Student`, môn học `QA101 — Mon hoc kiem thu co ban` (đã ghi danh), lịch cá nhân `Lich QA co ban`, nhóm `Nhom QA co ban`, bài tập `Bai tap QA co ban`, tài liệu `Tai lieu QA co ban`.
 - **Mẹo điều hướng nhanh cho QA:** Trong app luôn có nút nổi **`XX/100 · Danh mục`** ở góc dưới bên phải để tìm theo số màn hình (ví dụ `61` cho Đăng nhập Quản trị, `67` cho Quản lý người dùng, `96` cho Audit/Sao lưu) hoặc tên màn hình.
-- **Kịch bản kiểm thử chi tiết (T01–T13):** xem [docs/qa/BASIC-FUNCTIONAL-TEST.md](docs/qa/BASIC-FUNCTIONAL-TEST.md).
+
+### Checklist kiểm thử nhanh trên thiết bị / máy ảo
+1. **Đăng nhập & bảo mật:** Thử sai mật khẩu (phải bị từ chối) → đăng nhập đúng `qa.student@local.test` → vào trang chủ thấy tên `QA Student`, nhóm, bài tập, thông báo.
+2. **Thông báo:** Mở màn Thông báo → chạm vào tiêu đề thông báo để đánh dấu đã đọc → bấm **Xóa** → thoát ra vào lại xác nhận dữ liệu vẫn giữ đúng trạng thái từ DB.
+3. **Hồ sơ & giao diện:** Vào **Cá nhân** → mở **Thông tin cá nhân** sửa tên/SĐT rồi lưu → mở **Ngôn ngữ & giao diện** đổi Sáng/Tối và kiểm tra độ tương phản.
+4. **Học tập (Lịch / Nhóm / Bài tập / Tài liệu):**
+   - Tab **Lịch học:** kiểm tra `Lich QA co ban`, thử thêm lịch cá nhân mới.
+   - Tab **Nhóm:** mở `Nhom QA co ban`, gửi tin nhắn chat/tạo task trên bảng Kanban, tải lại xác nhận còn lưu.
+   - **Bài tập:** mở `Bai tap QA co ban` từ trang chủ, bấm bắt đầu làm bài (`draft`).
+   - Tab **Tài liệu:** mở `Tai lieu QA co ban`, bấm lưu bookmark và kiểm tra lại trong mục tài liệu đã lưu.
+5. **Đăng xuất & Cổng Quản trị:**
+   - Vào **Cá nhân → Đăng xuất** → xác nhận quay về màn đăng nhập.
+   - Mở nút **`Danh mục`** → nhập `61` → chọn **Đăng nhập quản trị** → đăng nhập `qa.admin@local.test` / `StudyMateDemo!2026`.
+   - Kiểm tra **Tổng quan (`#64`)**, **Quản lý người dùng (`#67`)**, **Quản lý môn học (`#74`)**, **Gửi thông báo broadcast (`#88`)**, **Cài đặt hệ thống (`#94`)**.
+6. **Phân quyền:** Dùng tài khoản Sinh viên thử thao tác trên màn Admin → API phải trả lỗi quyền (`403`), không được ghi dữ liệu.
+7. **Kịch bản đầy đủ (T01–T13):** xem [docs/qa/BASIC-FUNCTIONAL-TEST.md](docs/qa/BASIC-FUNCTIONAL-TEST.md).
+
+> **Lưu ý cho QA:** Các tính năng SSO VKU, MFA/2FA, FaceID, upload/download file vật lý S3, gửi email/push thật và sao lưu tự động hiện đang ở trạng thái mock — xem chi tiết tại [docs/01-requirements/ADVANCED-MOCKED.md](docs/01-requirements/ADVANCED-MOCKED.md).
 
 ---
 
