@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { Text, View } from '../../theme/themed-native';
 import {
   Card,
-  CheckboxRow,
   InputField,
   KeyValueTable,
   ListRow,

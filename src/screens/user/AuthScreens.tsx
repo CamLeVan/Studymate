@@ -2,7 +2,6 @@ import React from 'react';
 import { Text, TouchableOpacity, View } from '../../theme/themed-native';
 import {
   Card,
-  CheckboxRow,
   IllustrationCard,
   InputField,
   OtpCodeInput,
@@ -12,7 +11,7 @@ import {
 } from '../../components/ui';
 import { useNav } from '../../navigation/NavigationContext';
 import { COLORS } from '../../theme/tokens';
-import { api } from '../../services/api';
+import { api, ApiError } from '../../services/api';
 
 // 19. Đăng ký
 export const U19RegisterScreen: React.FC = () => {
@@ -26,7 +25,23 @@ export const U19RegisterScreen: React.FC = () => {
         <View style={{ gap: 10 }}>
           <PrimaryButton
             title={busy?'Đang tạo tài khoản...':'Tạo tài khoản'}
-            onPress={async()=>{if(password!==confirm){showToast('Mật khẩu xác nhận không khớp');return}try{setBusy(true);const result=await api.auth.register({email,password,displayName:name.trim()||undefined});setAuthEmail(result.account.email);setAuthCode(result.verificationCode??'');setAuthPurpose('verify');showToast('Tài khoản đã tạo. Xác minh email để đăng nhập.');navigate('u21_verify_email')}catch{showToast('Không thể tạo tài khoản. Kiểm tra thông tin.')}finally{setBusy(false)}}}
+            onPress={async()=>{
+              if(!email.trim()||!email.includes('@')){showToast('Vui lòng nhập email hợp lệ');return}
+              if(password.length<12){showToast('Mật khẩu cần tối thiểu 12 ký tự');return}
+              if(password!==confirm){showToast('Mật khẩu xác nhận không khớp');return}
+              try{
+                setBusy(true);
+                const result=await api.auth.register({email:email.trim(),password,displayName:name.trim()||undefined});
+                setAuthEmail(result.account.email);
+                setAuthCode(result.verificationCode??'');
+                setAuthPurpose('verify');
+                showToast('Tài khoản đã tạo. Xác minh email để đăng nhập.');
+                navigate('u21_verify_email');
+              }catch(err){
+                if(err instanceof ApiError && err.status===409){showToast('Email này đã được đăng ký.')}
+                else{showToast('Không thể tạo tài khoản. Kiểm tra email và mật khẩu (>= 12 ký tự).')}
+              }finally{setBusy(false)}
+            }}
           />
           <TouchableOpacity onPress={() => navigate('u02_login')} style={{ alignItems: 'center' }}>
             <Text style={{ fontSize: 13, color: COLORS.textSecondary }}>
@@ -37,13 +52,9 @@ export const U19RegisterScreen: React.FC = () => {
       }
     >
       <InputField label="Họ và tên" value={name} onChangeText={setName} icon="person-outline" />
-      <InputField label="Email sinh viên" value={email} onChangeText={setEmail} icon="mail-outline" />
-      <Text>MSSV được cập nhật trong hồ sơ sau khi đăng ký.</Text>
-      <InputField label="Mật khẩu" value={password} onChangeText={setPassword} icon="lock-closed-outline" secure />
+      <InputField label="Email sinh viên" value={email} onChangeText={setEmail} keyboardType="email-address" icon="mail-outline" />
+      <InputField label="Mật khẩu" value={password} onChangeText={setPassword} helper="Tối thiểu 12 ký tự" icon="lock-closed-outline" secure />
       <InputField label="Nhập lại mật khẩu" value={confirm} onChangeText={setConfirm} icon="lock-closed-outline" secure />
-      <Card style={{ paddingVertical: 8 }}>
-        <CheckboxRow label="Tôi đồng ý Điều khoản sử dụng & Chính sách bảo mật" defaultChecked />
-      </Card>
     </ScreenShell>
   );
 };
@@ -128,20 +139,16 @@ export const U22ResetPasswordScreen: React.FC = () => {
       footer={
         <PrimaryButton
           title="Đặt lại mật khẩu"
-          onPress={async()=>{if(password!==confirm){showToast('Mật khẩu xác nhận không khớp');return}try{await api.auth.confirmReset(authCode,password);showToast('Đặt lại mật khẩu thành công');navigate('u02_login')}catch{showToast('Mã hết hạn hoặc mật khẩu không hợp lệ')}}}
+          onPress={async()=>{
+            if(password.length<12){showToast('Mật khẩu mới cần tối thiểu 12 ký tự');return}
+            if(password!==confirm){showToast('Mật khẩu xác nhận không khớp');return}
+            try{await api.auth.confirmReset(authCode,password);showToast('Đặt lại mật khẩu thành công');navigate('u02_login')}catch{showToast('Mã hết hạn hoặc mật khẩu không hợp lệ')}
+          }}
         />
       }
     >
-      <InputField label="Mật khẩu mới" value={password} onChangeText={setPassword} icon="lock-closed-outline" secure />
+      <InputField label="Mật khẩu mới" value={password} onChangeText={setPassword} helper="Tối thiểu 12 ký tự" icon="lock-closed-outline" secure />
       <InputField label="Nhập lại mật khẩu mới" value={confirm} onChangeText={setConfirm} icon="lock-closed-outline" secure />
-      <Text style={{ fontSize: 13.5, fontWeight: '700', color: COLORS.text, marginBottom: 8 }}>
-        Yêu cầu mật khẩu
-      </Text>
-      <Card>
-        <CheckboxRow label="Tối thiểu 8 ký tự" defaultChecked />
-        <CheckboxRow label="Có chữ hoa và chữ số" defaultChecked />
-        <CheckboxRow label="Có ký tự đặc biệt" defaultChecked={false} />
-      </Card>
     </ScreenShell>
   );
 };

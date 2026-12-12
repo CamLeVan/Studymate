@@ -3,7 +3,6 @@ import { StyleSheet, Text, View , LinearGradient } from '../../theme/themed-nati
 import {
   AvatarCircle,
   Card,
-  CheckboxRow,
   ConfirmModalOverlay,
   DangerOutlineButton,
   InputField,
@@ -269,17 +268,13 @@ export const A99AdminChangePasswordScreen: React.FC = () => {
         <PrimaryButton
           title={busy?'Đang cập nhật...':'Cập nhật mật khẩu'}
           icon="checkmark"
-          onPress={async()=>{if(next!==confirm){showToast('Mật khẩu xác nhận không khớp');return}try{setBusy(true);await api.auth.changePassword(current,next);if(revokeOthers){const s=await api.auth.sessions().catch(()=>({items:[]}));await Promise.all(s.items.map(item=>api.auth.revokeSession(item.id).catch(()=>undefined)))}showToast('Đã cập nhật mật khẩu quản trị');goBack()}catch{showToast('Không thể đổi mật khẩu')}finally{setBusy(false)}}}
+          onPress={async()=>{if(next.length<12){showToast('Mật khẩu mới cần tối thiểu 12 ký tự');return}if(next!==confirm){showToast('Mật khẩu xác nhận không khớp');return}try{setBusy(true);await api.auth.changePassword(current,next);if(revokeOthers){const s=await api.auth.sessions().catch(()=>({items:[]}));await Promise.all(s.items.map(item=>api.auth.revokeSession(item.id).catch(()=>undefined)))}showToast('Đã cập nhật mật khẩu quản trị');goBack()}catch{showToast('Không thể đổi mật khẩu')}finally{setBusy(false)}}}
         />
       }
     >
       <InputField label="Mật khẩu hiện tại" value={current} onChangeText={setCurrent} icon="lock-closed-outline" secure />
-      <InputField label="Mật khẩu mới" value={next} onChangeText={setNext} icon="lock-closed-outline" secure />
+      <InputField label="Mật khẩu mới" value={next} onChangeText={setNext} helper="Tối thiểu 12 ký tự" icon="lock-closed-outline" secure />
       <InputField label="Nhập lại mật khẩu mới" value={confirm} onChangeText={setConfirm} icon="lock-closed-outline" secure />
-      <Card>
-        <CheckboxRow label="Tối thiểu 12 ký tự" defaultChecked />
-        <CheckboxRow label="Có chữ hoa, chữ số và ký tự đặc biệt" defaultChecked />
-      </Card>
       <Card>
         <ToggleRow icon="shield-outline" title="Đăng xuất mọi thiết bị khác" value={revokeOthers} onValueChange={setRevokeOthers} />
       </Card>
