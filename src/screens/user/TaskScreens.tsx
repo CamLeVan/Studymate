@@ -49,7 +49,17 @@ export const U38EditTaskScreen: React.FC = () => {
       <SelectField label="Môn học" value={task?.courseId||'—'} icon="book-outline" />
       <InputField label="Hạn chót (YYYY-MM-DD)" value={due} onChangeText={setDue} icon="calendar-outline" />
       <Text style={styles.label}>Trạng thái</Text>
-      <SegmentedTabs items={['Cần làm', 'Đang làm', 'Đã xong']} active={task?.submissionStatus==='submitted'?'Đã xong':'Cần làm'} onChange={()=>showToast('Trạng thái được cập nhật khi nộp bài.')} />
+      <SegmentedTabs
+        items={['Cần làm', 'Đang làm', 'Đã xong']}
+        active={task?.submissionStatus==='submitted'?'Đã xong':task?.submissionStatus==='draft'?'Đang làm':'Cần làm'}
+        onChange={async (next) => {
+          if (!task) return;
+          try {
+            if (next === 'Đang làm') { await api.assignments.start(task.id); setTask({ ...task, submissionStatus: 'draft' }); showToast('Đã chuyển sang Đang làm'); }
+            else if (next === 'Đã xong') { await api.assignments.submit(task.id); setTask({ ...task, submissionStatus: 'submitted' }); showToast('Đã đánh dấu Đã xong (đã nộp)'); }
+          } catch { showToast('Không cập nhật được trạng thái bài tập.'); }
+        }}
+      />
       <InputField label="Người phụ trách" placeholder="Theo lớp học đã đăng ký" icon="person-outline" />
       <InputField
         label="Ghi chú"
@@ -106,8 +116,8 @@ export const U39TaskCommentsScreen: React.FC = () => {
 // 40. Nộp bản nháp
 export const U40SubmitDraftScreen: React.FC = () => {
   const { goBack, showToast,selectedAssignmentId } = useNav();
-  const [task,setTask]=useState<AssignmentRecord|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
-  useEffect(()=>{if(!selectedAssignmentId)return;let active=true;api.assignments.get(selectedAssignmentId).then(result=>{if(active)setTask(result)}).catch(()=>{if(active)setError('Không tải được bài tập.')});return()=>{active=false}},[selectedAssignmentId]);
+  const [task,setTask]=useState<AssignmentRecord|null>(null);const [note,setNote]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  useEffect(()=>{if(!selectedAssignmentId)return;let active=true;api.assignments.get(selectedAssignmentId).then(result=>{if(active){setTask(result);setNote(result.submissionNote||'')}}).catch(()=>{if(active)setError('Không tải được bài tập.')});return()=>{active=false}},[selectedAssignmentId]);
   return (
     <ScreenShell
       title="Nộp bản nháp"
@@ -115,7 +125,7 @@ export const U40SubmitDraftScreen: React.FC = () => {
         <PrimaryButton
           title={busy?'Đang nộp...':'Nộp bài'}
           icon="checkmark"
-          onPress={async()=>{if(!selectedAssignmentId)return;try{setBusy(true);await api.assignments.submit(selectedAssignmentId);showToast('Đã nộp bài');goBack()}catch{showToast('Không nộp được bài. Kiểm tra quyền ghi danh.')}finally{setBusy(false)}}}
+          onPress={async()=>{if(!selectedAssignmentId)return;try{setBusy(true);await api.assignments.submit(selectedAssignmentId,note.trim());showToast('Đã nộp bài');goBack()}catch{showToast('Không nộp được bài. Kiểm tra quyền ghi danh.')}finally{setBusy(false)}}}
         />
       }
     >
@@ -123,31 +133,12 @@ export const U40SubmitDraftScreen: React.FC = () => {
       <Text style={styles.h1}>{task?.title||'Chưa chọn bài tập'}</Text>
       <Text style={styles.sub}>{task?.dueAt?`Hạn nộp ${new Date(task.dueAt).toLocaleString('vi-VN')}`:'Chưa có hạn nộp'}</Text>
 
-      <TouchableOpacity
-        activeOpacity={0.8}
-        onPress={() => showToast('Nộp tệp đính kèm chưa có API lưu trữ.')}
-        style={styles.dropzone}
-      >
-        <Ionicons name="cloud-upload-outline" size={28} color={COLORS.primary} />
-        <Text style={styles.dropzoneText}>Chọn tệp hoặc kéo thả vào đây</Text>
-      </TouchableOpacity>
-
-      <Card>
-        <View style={styles.rowBetween}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Ionicons name="document-attach-outline" size={20} color={COLORS.primary} />
-            <View>
-              <Text style={styles.rowTitle}>Chưa có tệp đính kèm</Text>
-              <Text style={styles.sub}>Bài nộp sẽ ghi nhận trạng thái trên máy chủ.</Text>
-            </View>
-          </View>
-          <PillBadge label="Chưa có tệp" tone="gray" />
-        </View>
-      </Card>
-
       <InputField
-        label="Ghi chú cho nhóm"
-        defaultValue="Bản nháp đã nối đủ luồng chính"
+        label="Ghi chú / nội dung bài nộp"
+        value={note}
+        onChangeText={setNote}
+        placeholder="Nhập ghi chú hoặc liên kết bài làm..."
+        multiline
         icon="chatbubble-ellipses-outline"
       />
 

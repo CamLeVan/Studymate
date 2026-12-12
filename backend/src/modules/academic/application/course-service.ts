@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';import { z } from 'zod';
 
-export interface CourseRecord { id: string; code: string; title: string; description: string; credits: number; status: 'active' | 'archived'; }
+export interface CourseRecord { id: string; code: string; title: string; description: string; credits: number; term?: string; status: 'active' | 'archived'; }
 export interface CourseRepository { listActiveForAccount(accountId: string): Promise<CourseRecord[]>;listAll():Promise<CourseRecord[]>;get(id:string):Promise<CourseRecord|undefined>;create(course:CourseRecord):Promise<CourseRecord>;update(id:string,data:Omit<CourseRecord,'id'>):Promise<CourseRecord|undefined>;remove(id:string):Promise<boolean>;enroll(id:string,accountId:string):Promise<void>;unenroll(id:string,accountId:string):Promise<boolean> }
 const querySchema = z.object({ query: z.string().trim().max(100).optional() });
-const courseSchema=z.object({code:z.string().trim().min(2).max(30),title:z.string().trim().min(1).max(200),description:z.string().max(10000).default(''),credits:z.number().int().min(1).max(30),status:z.enum(['active','archived']).default('active')});
+const courseSchema=z.object({code:z.string().trim().min(2).max(30),title:z.string().trim().min(1).max(200),description:z.string().max(10000).default(''),credits:z.number().int().min(1).max(30),term:z.string().trim().max(50).default('HK1 26-27'),status:z.enum(['active','archived']).default('active')});
 
 export class CourseService {
   constructor(private readonly courses: CourseRepository) {}

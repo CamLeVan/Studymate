@@ -36,20 +36,36 @@ import { CollaborationService } from './modules/groups/application/collaboration
 import { PgCollaborationRepository } from './modules/groups/infrastructure/pg-collaboration-repository.js';
 import { QuizService } from './modules/assessments/application/quiz-service.js';
 import { PgQuizRepository } from './modules/assessments/infrastructure/pg-quiz-repository.js';
+import { SmtpMailSender } from './shared/mail/smtp-client.js';
+import { S3ObjectStorage } from './shared/storage/s3-client.js';
 
 const environment = readEnvironment();
 if (!environment.DATABASE_URL) throw new Error('DATABASE_URL is required to run the backend');
 const pool = createDatabasePool(environment.DATABASE_URL);
 await applyMigrations(pool);
+const mailSender = new SmtpMailSender(environment.SMTP_URL);
+const objectStorage = new S3ObjectStorage({
+  endpoint: environment.S3_ENDPOINT,
+  region: environment.S3_REGION,
+  bucket: environment.S3_BUCKET,
+  accessKey: environment.S3_ACCESS_KEY,
+  secretKey: environment.S3_SECRET_KEY,
+});
+const profileService = new ProfileService(new PgProfileRepository(pool));
 const app = await buildApp(environment, {
-  authService: new AuthService(new PgAccountRepository(pool), new PgSessionRepository(pool),new PgCodeRepository(pool)),
-  profileService: new ProfileService(new PgProfileRepository(pool)),
+  authService: new AuthService(
+    new PgAccountRepository(pool),
+    new PgSessionRepository(pool),
+    new PgCodeRepository(pool),
+    { mail: mailSender, saveProfile: async (accountId, displayName) => { await profileService.save(accountId, { displayName }); } },
+  ),
+  profileService,
   preferenceService: new PreferenceService(new PgPreferenceRepository(pool)),
   courseService: new CourseService(new PgCourseRepository(pool)),
   sectionService: new SectionService(new PgSectionRepository(pool)),
   scheduleService: new ScheduleService(new PgScheduleRepository(pool)),
-  groupService: new GroupService(new PgGroupRepository(pool)),
-  documentService: new DocumentService(new PgDocumentRepository(pool)),
+  groupService: new GroupService(new PgGroupRepository(pool), mailSender),
+  documentService: new DocumentService(new PgDocumentRepository(pool), objectStorage),
   assignmentService: new AssignmentService(new PgAssignmentRepository(pool)),
   assessmentService: new AssessmentService(new PgAssessmentRepository(pool)),
   notificationService: new NotificationService(new PgNotificationRepository(pool)),

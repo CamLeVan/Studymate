@@ -15,7 +15,6 @@ import {
   SecondaryButton,
   SectionHeader,
   SegmentedTabs,
-  SelectField,
   ToggleRow,
 } from '../../components/ui';
 import { useNav } from '../../navigation/NavigationContext';
@@ -70,9 +69,9 @@ export const U50PersonalInfoScreen: React.FC = () => {
 // 51. Chỉnh sửa hồ sơ
 export const U51EditProfileScreen: React.FC = () => {
   const { goBack, showToast } = useNav();
-  const [profile,setProfile]=React.useState<Profile|null>(null);const [name,setName]=React.useState('');const [phone,setPhone]=React.useState('');const [busy,setBusy]=React.useState(false);
-  React.useEffect(()=>{api.profile.get().then(p=>{setProfile(p);setName(p.displayName);setPhone(p.phone??'')}).catch(()=>showToast('Chưa có hồ sơ, hãy nhập thông tin'))},[showToast]);
-  const save=async()=>{try{setBusy(true);await api.profile.save({displayName:name,phone,studentCode:profile?.studentCode,locale:profile?.locale,timezone:profile?.timezone});showToast('Đã cập nhật hồ sơ');goBack()}catch{showToast('Không thể lưu hồ sơ')}finally{setBusy(false)}};
+  const [profile,setProfile]=React.useState<Profile|null>(null);const [name,setName]=React.useState('');const [phone,setPhone]=React.useState('');const [dob,setDob]=React.useState('');const [faculty,setFaculty]=React.useState('');const [cohort,setCohort]=React.useState('');const [busy,setBusy]=React.useState(false);
+  React.useEffect(()=>{api.profile.get().then(p=>{setProfile(p);setName(p.displayName);setPhone(p.phone??'');setDob(p.dateOfBirth??'');setFaculty(p.faculty??'');setCohort(p.cohort??'')}).catch(()=>showToast('Chưa có hồ sơ, hãy nhập thông tin'))},[showToast]);
+  const save=async()=>{try{setBusy(true);await api.profile.save({displayName:name,phone:phone||undefined,dateOfBirth:dob.trim()||undefined,faculty:faculty.trim()||undefined,cohort:cohort.trim()||undefined,studentCode:profile?.studentCode,locale:profile?.locale,timezone:profile?.timezone});showToast('Đã cập nhật hồ sơ');goBack()}catch{showToast('Không thể lưu hồ sơ')}finally{setBusy(false)}};
   return (
     <ScreenShell
       title="Chỉnh sửa hồ sơ"
@@ -93,14 +92,10 @@ export const U51EditProfileScreen: React.FC = () => {
     >
       <IllustrationCard icon="camera-outline" title="Ảnh đại diện · Chạm để đổi ảnh" />
       <InputField label="Họ và tên" value={name} onChangeText={setName} icon="person-outline" />
-      <InputField label="Ngày sinh" placeholder="Chưa đồng bộ" icon="calendar-outline" />
+      <InputField label="Ngày sinh" value={dob} onChangeText={setDob} placeholder="YYYY-MM-DD" icon="calendar-outline" />
       <InputField label="Số điện thoại" value={phone} onChangeText={setPhone} icon="call-outline" />
-      <InputField
-        label="Email (không thể sửa)"
-        placeholder="Email đăng nhập"
-        icon="mail-outline"
-      />
-      <SelectField label="Lớp (đồng bộ SSO)" value="Chưa đồng bộ" icon="sync-outline" />
+      <InputField label="Khoa" value={faculty} onChangeText={setFaculty} placeholder="VD: CNTT" icon="school-outline" />
+      <InputField label="Khóa" value={cohort} onChangeText={setCohort} placeholder="VD: K22" icon="people-outline" />
     </ScreenShell>
   );
 };
@@ -200,9 +195,10 @@ export const U55LanguageThemeScreen: React.FC = () => {
     fontSizeMode,
     setFontSizeMode,
   } = useNav();
+  const [reducedMotion,setReducedMotion]=React.useState(false);const [highContrast,setHighContrast]=React.useState(false);
   const [loading,setLoading]=React.useState(true);const [busy,setBusy]=React.useState(false);const [error,setError]=React.useState('');
-  React.useEffect(()=>{let active=true;api.preferences.get().then(result=>{if(active&&result.appearance){setLanguageMode(result.appearance.language);setThemeMode(result.appearance.theme);setFontSizeMode(result.appearance.fontSize)}}).catch(()=>{if(active)setError('Không tải được giao diện đã lưu.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[setLanguageMode,setThemeMode,setFontSizeMode]);
-  const save=async()=>{try{setBusy(true);await api.preferences.save({appearance:{language:languageMode,theme:themeMode,fontSize:fontSizeMode}});showToast('Đã lưu tùy chọn giao diện');goBack()}catch{setError('Không lưu được tùy chọn giao diện.')}finally{setBusy(false)}};
+  React.useEffect(()=>{let active=true;api.preferences.get().then(result=>{if(active&&result.appearance){setLanguageMode(result.appearance.language);setThemeMode(result.appearance.theme);setFontSizeMode(result.appearance.fontSize);setReducedMotion(Boolean(result.appearance.reducedMotion));setHighContrast(Boolean(result.appearance.highContrast))}}).catch(()=>{if(active)setError('Không tải được giao diện đã lưu.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[setLanguageMode,setThemeMode,setFontSizeMode]);
+  const save=async()=>{try{setBusy(true);await api.preferences.save({appearance:{language:languageMode,theme:themeMode,fontSize:fontSizeMode,reducedMotion,highContrast}});showToast('Đã lưu tùy chọn giao diện');goBack()}catch{setError('Không lưu được tùy chọn giao diện.')}finally{setBusy(false)}};
 
   return (
     <ScreenShell
@@ -237,8 +233,8 @@ export const U55LanguageThemeScreen: React.FC = () => {
       />
 
       <Card>
-        <ToggleRow icon="sparkles-outline" title="Giảm chuyển động" defaultValue={false} />
-        <ToggleRow icon="contrast-outline" iconColor={COLORS.warning} title="Tương phản cao" defaultValue={false} />
+        <ToggleRow icon="sparkles-outline" title="Giảm chuyển động" value={reducedMotion} onValueChange={setReducedMotion} />
+        <ToggleRow icon="contrast-outline" iconColor={COLORS.warning} title="Tương phản cao" value={highContrast} onValueChange={setHighContrast} />
       </Card>
 
       <IllustrationCard

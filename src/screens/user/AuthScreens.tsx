@@ -26,7 +26,7 @@ export const U19RegisterScreen: React.FC = () => {
         <View style={{ gap: 10 }}>
           <PrimaryButton
             title={busy?'Đang tạo tài khoản...':'Tạo tài khoản'}
-            onPress={async()=>{if(password!==confirm){showToast('Mật khẩu xác nhận không khớp');return}try{setBusy(true);const result=await api.auth.register({email,password});setAuthEmail(result.account.email);setAuthCode(result.verificationCode??'');setAuthPurpose('verify');showToast('Tài khoản đã tạo. Xác minh email để đăng nhập.');navigate('u21_verify_email')}catch{showToast('Không thể tạo tài khoản. Kiểm tra thông tin.')}finally{setBusy(false)}}}
+            onPress={async()=>{if(password!==confirm){showToast('Mật khẩu xác nhận không khớp');return}try{setBusy(true);const result=await api.auth.register({email,password,displayName:name.trim()||undefined});setAuthEmail(result.account.email);setAuthCode(result.verificationCode??'');setAuthPurpose('verify');showToast('Tài khoản đã tạo. Xác minh email để đăng nhập.');navigate('u21_verify_email')}catch{showToast('Không thể tạo tài khoản. Kiểm tra thông tin.')}finally{setBusy(false)}}}
           />
           <TouchableOpacity onPress={() => navigate('u02_login')} style={{ alignItems: 'center' }}>
             <Text style={{ fontSize: 13, color: COLORS.textSecondary }}>
@@ -94,13 +94,27 @@ export const U21VerifyEmailScreen: React.FC = () => {
         </View>
       }
     >
-      <Text style={{ fontSize: 18, fontWeight: '800', color: COLORS.text }}>Nhập mã 6 số</Text>
+      <Text style={{ fontSize: 18, fontWeight: '800', color: COLORS.text }}>Nhập mã xác minh</Text>
       <Text style={{ fontSize: 13, color: COLORS.textMuted, marginTop: 4 }}>
-        Mã đã được gửi tới {authEmail}
+        Mã đã được gửi tới {authEmail || 'email của bạn'}
       </Text>
       <OtpCodeInput digits={authCode.slice(0,6).padEnd(6,' ').split('')} />
-      <InputField label="Mã xác minh" value={authCode} onChangeText={setAuthCode} icon="key-outline" />
-      <Text style={{ fontSize: 12.5, color: COLORS.textMuted }}>Gửi lại mã sau 00:42</Text>
+      <InputField label="Mã xác minh đầy đủ" value={authCode} onChangeText={setAuthCode} icon="key-outline" />
+      <SecondaryButton
+        title="Gửi lại mã xác minh"
+        icon="refresh-outline"
+        onPress={async () => {
+          if (!authEmail) { showToast('Chưa có email để gửi lại mã'); return; }
+          try {
+            const res = authPurpose === 'reset'
+              ? await api.auth.requestReset(authEmail)
+              : await api.auth.resendVerification(authEmail);
+            const nextCode = 'verificationCode' in res ? res.verificationCode : ('code' in res ? res.code : undefined);
+            if (nextCode) setAuthCode(nextCode);
+            showToast('Đã gửi lại mã xác minh');
+          } catch { showToast('Không thể gửi lại mã'); }
+        }}
+      />
     </ScreenShell>
   );
 };
@@ -132,34 +146,75 @@ export const U22ResetPasswordScreen: React.FC = () => {
   );
 };
 
-// 23. Bảo mật tài khoản
-// TODO: [ADVANCED - MOCKED] FaceID and TOTP enrollment need native device and backend adapters.
+// 23. Bảo mật tài khoản (TOTP 2FA)
 export const U23AccountSecurityScreen: React.FC = () => {
   const { navigate, showToast } = useNav();
+  const [enabled, setEnabled] = React.useState(false);
+  const [secret, setSecret] = React.useState('');
+  const [code, setCode] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  React.useEffect(() => {
+    let active = true;
+    api.auth.totpStatus().then((r) => { if (active) setEnabled(r.enabled); }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+  const startSetup = async () => {
+    try {
+      setBusy(true);
+      const res = await api.auth.totpSetup();
+      setSecret(res.secret);
+      showToast('Đã tạo khóa 2FA. Nhập mã 6 số từ ứng dụng Authenticator.');
+    } catch { showToast('Cần đăng nhập để cấu hình 2FA.'); }
+    finally { setBusy(false); }
+  };
+  const confirmEnable = async () => {
+    try {
+      setBusy(true);
+      await api.auth.totpEnable(code.trim());
+      setEnabled(true); setSecret(''); setCode('');
+      showToast('Đã kích hoạt bảo mật 2 lớp (TOTP)');
+    } catch { showToast('Mã 6 số không đúng hoặc đã hết hạn.'); }
+    finally { setBusy(false); }
+  };
+  const disable = async () => {
+    try {
+      setBusy(true);
+      await api.auth.totpDisable();
+      setEnabled(false); setSecret('');
+      showToast('Đã tắt bảo mật 2 lớp');
+    } catch { showToast('Không thể tắt 2FA.'); }
+    finally { setBusy(false); }
+  };
   return (
     <ScreenShell
       title="Bảo mật tài khoản"
-      subtitle="Tăng bảo mật cho tài khoản sinh viên"
+      subtitle="Xác thực 2 lớp (TOTP Authenticator) cho tài khoản"
       footer={
         <View style={{ gap: 10 }}>
-          <PrimaryButton
-            title="Kích hoạt"
-            icon="checkmark"
-            onPress={() => {
-              showToast('FaceID & OTP cần cấu hình máy chủ.');
-            }}
-          />
-          <SecondaryButton title="Để sau" onPress={() => navigate('u24_complete_profile')} />
+          {!enabled && !secret && (
+            <PrimaryButton title={busy ? 'Đang tạo khóa...' : 'Thiết lập 2FA (TOTP)'} icon="shield-checkmark-outline" onPress={startSetup} />
+          )}
+          {!enabled && !!secret && (
+            <PrimaryButton title={busy ? 'Đang xác nhận...' : 'Kích hoạt 2FA'} icon="checkmark" onPress={confirmEnable} />
+          )}
+          {enabled && (
+            <SecondaryButton title={busy ? 'Đang tắt...' : 'Tắt bảo mật 2 lớp'} onPress={disable} />
+          )}
+          <SecondaryButton title="Tiếp tục hồ sơ" onPress={() => navigate('u24_complete_profile')} />
         </View>
       }
     >
-      <IllustrationCard icon="scan-outline" title="Khung quét khuôn mặt" />
+      <IllustrationCard icon="shield-checkmark-outline" title={enabled ? '2FA (TOTP) đang bật' : 'Bảo mật 2 lớp (TOTP)'} />
+      {!!secret && (
+        <Card tone="blue">
+          <Text style={{ fontWeight: '700', color: COLORS.text }}>Khóa bí mật (Base32):</Text>
+          <Text selectable style={{ marginTop: 4, color: COLORS.primary, fontWeight: '700' }}>{secret}</Text>
+          <InputField label="Nhập mã 6 số từ Authenticator" value={code} onChangeText={setCode} icon="key-outline" keyboardType="numeric" />
+        </Card>
+      )}
       <Card>
-        <Text>FaceID và xác thực 2 lớp chưa được cấu hình. Tiếp tục thiết lập hồ sơ để dùng đăng nhập bằng mật khẩu.</Text>
+        <Text>{enabled ? 'Tài khoản của bạn đã được bảo vệ bằng mã TOTP 6 số.' : 'Bấm Thiết lập 2FA để tạo khóa bí mật dùng với Google Authenticator / Authy.'}</Text>
       </Card>
-      <Text style={{ fontSize: 12, color: COLORS.textMuted, textAlign: 'center' }}>
-        Có thể thay đổi sau trong Cá nhân › Cài đặt
-      </Text>
     </ScreenShell>
   );
 };
@@ -167,13 +222,13 @@ export const U23AccountSecurityScreen: React.FC = () => {
 // 24. Hoàn tất hồ sơ
 export const U24CompleteProfileScreen: React.FC = () => {
   const { navigate, showToast } = useNav();
-  const [name,setName]=React.useState('');const [studentCode,setStudentCode]=React.useState('');const [busy,setBusy]=React.useState(false);const [loading,setLoading]=React.useState(true);const [error,setError]=React.useState('');
-  React.useEffect(()=>{let active=true;api.profile.get().then(profile=>{if(active){setName(profile.displayName);setStudentCode(profile.studentCode||'')}}).catch(()=>{if(active)setError('Không tải được hồ sơ.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
-  const save=async()=>{try{setBusy(true);setError('');await api.profile.save({displayName:name.trim(),studentCode:studentCode.trim()});showToast('Đã lưu hồ sơ');navigate('u03_home')}catch{setError('Không lưu được hồ sơ. Kiểm tra họ tên và MSSV.')}finally{setBusy(false)}};
+  const [name,setName]=React.useState('');const [studentCode,setStudentCode]=React.useState('');const [faculty,setFaculty]=React.useState('');const [cohort,setCohort]=React.useState('');const [busy,setBusy]=React.useState(false);const [loading,setLoading]=React.useState(true);const [error,setError]=React.useState('');
+  React.useEffect(()=>{let active=true;api.profile.get().then(profile=>{if(active){setName(profile.displayName);setStudentCode(profile.studentCode||'');setFaculty(profile.faculty||'');setCohort(profile.cohort||'')}}).catch(()=>{if(active)setError('Chưa có hồ sơ, hãy nhập thông tin.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
+  const save=async()=>{try{setBusy(true);setError('');await api.profile.save({displayName:name.trim(),studentCode:studentCode.trim()||undefined,faculty:faculty.trim()||undefined,cohort:cohort.trim()||undefined});showToast('Đã lưu hồ sơ');navigate('u03_home')}catch{setError('Không lưu được hồ sơ. Kiểm tra họ tên và MSSV.')}finally{setBusy(false)}};
   return (
     <ScreenShell
       title="Hoàn tất hồ sơ"
-      subtitle="Chọn khoa & lớp để đồng bộ thời khóa biểu"
+      subtitle="Cập nhật thông tin sinh viên, khoa và khóa học"
       footer={
         <PrimaryButton
           title={busy?'Đang lưu...':'Hoàn tất'}
@@ -184,9 +239,8 @@ export const U24CompleteProfileScreen: React.FC = () => {
       {loading&&<Text>Đang tải hồ sơ...</Text>}{!!error&&<Text>{error}</Text>}
       <InputField label="Họ và tên" value={name} onChangeText={setName} icon="person-outline" />
       <InputField label="MSSV" value={studentCode} onChangeText={setStudentCode} icon="id-card-outline" />
-      <Text style={{ fontSize: 12, color: COLORS.textMuted }}>
-        Khoa, lớp và khóa sẽ xuất hiện khi adapter SSO của trường được tích hợp.
-      </Text>
+      <InputField label="Khoa" value={faculty} onChangeText={setFaculty} placeholder="VD: Khoa KHMT / CNTT" icon="school-outline" />
+      <InputField label="Khóa" value={cohort} onChangeText={setCohort} placeholder="VD: K22, K23" icon="calendar-outline" />
     </ScreenShell>
   );
 };

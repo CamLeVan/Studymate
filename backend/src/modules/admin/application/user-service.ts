@@ -2,7 +2,7 @@ import { z } from 'zod';
 import {randomUUID} from 'node:crypto';
 import {hashPassword} from '../../identity/domain/password.js';
 import type { Role } from '../../identity/domain/roles.js';
-export type ManagedUser={id:string;email:string;status:'active'|'locked'|'pending_verification';roles:Role[]};
+export type ManagedUser={id:string;email:string;status:'active'|'locked'|'pending_verification';roles:Role[];faculty?:string;cohort?:string};
 export interface UserRepository {list():Promise<ManagedUser[]>;get(id:string):Promise<ManagedUser|undefined>;create(user:ManagedUser,passwordHash:string,actorId:string):Promise<ManagedUser>;update(id:string,status:ManagedUser['status'],roles:Role[],actorId:string):Promise<ManagedUser|undefined>;remove(id:string,actorId:string):Promise<boolean>}
 const role=z.enum(['student','lecturer','admin','super_admin']);
 const update=z.object({status:z.enum(['active','locked','pending_verification']),roles:z.array(role).min(1).max(4)});

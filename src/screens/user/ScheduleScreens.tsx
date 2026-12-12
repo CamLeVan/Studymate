@@ -161,8 +161,9 @@ export const U27AddPersonalEventScreen: React.FC = () => {
   const [date,setDate]=useState(new Date().toISOString().slice(0,10));
   const [start,setStart]=useState('14:00');
   const [end,setEnd]=useState('15:30');
+  const [location,setLocation]=useState('');
   const [saving,setSaving]=useState(false);
-  const save=async()=>{try{setSaving(true);const startsAt=new Date(`${date}T${start}:00`);const endsAt=new Date(`${date}T${end}:00`);if(!title.trim()||Number.isNaN(startsAt.getTime())||endsAt<=startsAt)throw Error('invalid');await api.schedule.createEvent({title,startsAt:startsAt.toISOString(),endsAt:endsAt.toISOString()});showToast('Đã lưu lịch cá nhân');goBack()}catch{showToast('Không lưu được lịch. Kiểm tra tiêu đề và thời gian.')}finally{setSaving(false)}};
+  const save=async()=>{try{setSaving(true);const startsAt=new Date(`${date}T${start}:00`);const endsAt=new Date(`${date}T${end}:00`);if(!title.trim()||Number.isNaN(startsAt.getTime())||endsAt<=startsAt)throw Error('invalid');await api.schedule.createEvent({title,startsAt:startsAt.toISOString(),endsAt:endsAt.toISOString(),location:location.trim()||undefined});showToast('Đã lưu lịch cá nhân');goBack()}catch{showToast('Không lưu được lịch. Kiểm tra tiêu đề và thời gian.')}finally{setSaving(false)}};
   return (
     <ScreenShell
       title="Thêm lịch cá nhân"
@@ -184,7 +185,7 @@ export const U27AddPersonalEventScreen: React.FC = () => {
           <InputField label="Kết thúc" value={end} onChangeText={setEnd} icon="time-outline" />
         </View>
       </View>
-      <InputField label="Địa điểm" defaultValue="Thư viện tầng 2" icon="location-outline" />
+      <InputField label="Địa điểm" value={location} onChangeText={setLocation} placeholder="VD: Thư viện tầng 2" icon="location-outline" />
       <Text style={{ fontSize: 12.5, fontWeight: '600', color: COLORS.textSecondary, marginBottom: 6 }}>
         Lặp lại
       </Text>

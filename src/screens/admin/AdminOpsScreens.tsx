@@ -109,7 +109,14 @@ export const A83AdminGroupDetailScreen: React.FC = () => {
           <PrimaryButton
             title="Nhắn trưởng nhóm"
             style={{ flex: 1 }}
-            onPress={() => showToast('Thông báo tới trưởng nhóm chưa có API gửi.')}
+            onPress={async () => {
+              const owner = members.find((m) => m.role === 'owner');
+              if (!owner || !group) { showToast('Không tìm thấy trưởng nhóm.'); return; }
+              try {
+                await api.notifications.create(owner.accountId, `Thông báo từ Quản trị · ${group.name}`, 'Quản trị viên yêu cầu kiểm tra tiến độ và hoạt động của nhóm.');
+                showToast(`Đã gửi thông báo tới ${owner.displayName}`);
+              } catch { showToast('Không gửi được thông báo.'); }
+            }}
           />
         </View>
       }

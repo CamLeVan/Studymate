@@ -13,33 +13,31 @@ import {
   ScreenShell,
   SecondaryButton,
   SegmentedTabs,
-  SelectField,
   StatTile,
   ToggleRow,
 } from '../../components/ui';
 import { useNav } from '../../navigation/NavigationContext';
 import { COLORS, RADII, SPACING } from '../../theme/tokens';
 import { U10GroupsListScreen } from './CoreScreens';
-import { api, type GroupPost, type StudyGroup } from '../../services/api';
+import { api, type GroupMember, type GroupPost, type StudyGroup } from '../../services/api';
 
 // 31. Tạo nhóm mới
 export const U31CreateGroupScreen: React.FC = () => {
   const { navigate, showToast,setSelectedGroupId } = useNav();
   const [joinRule, setJoinRule] = useState('Cần duyệt');
-  const [name,setName]=useState('');const [description,setDescription]=useState('');const [busy,setBusy]=useState(false);
+  const [name,setName]=useState('');const [description,setDescription]=useState('');const [dueDate,setDueDate]=useState('');const [busy,setBusy]=useState(false);
   return (
     <ScreenShell
       title="Tạo nhóm mới"
       footer={
         <PrimaryButton
           title={busy?'Đang tạo...':'Tạo nhóm'}
-          onPress={async()=>{try{setBusy(true);const group=await api.groups.create({name,description});setSelectedGroupId(group.id);showToast('Đã tạo nhóm mới');navigate('u32_invite_members')}catch{showToast('Không tạo được nhóm. Kiểm tra tên nhóm.')}finally{setBusy(false)}}}
+          onPress={async()=>{try{setBusy(true);const parsedDue=dueDate.trim()?new Date(dueDate.trim()):undefined;const group=await api.groups.create({name,description,dueAt:parsedDue&&!Number.isNaN(parsedDue.getTime())?parsedDue.toISOString():undefined,requireApproval:joinRule==='Cần duyệt'});setSelectedGroupId(group.id);showToast('Đã tạo nhóm mới');navigate('u32_invite_members')}catch{showToast('Không tạo được nhóm. Kiểm tra tên nhóm.')}finally{setBusy(false)}}}
         />
       }
     >
       <InputField label="Tên nhóm" value={name} onChangeText={setName} icon="people-outline" />
-      <SelectField label="Môn học" value="Cơ sở dữ liệu (IT2031)" icon="book-outline" />
-      <InputField label="Hạn chính" defaultValue="30/11/2026" icon="calendar-outline" />
+      <InputField label="Hạn chính (YYYY-MM-DD)" value={dueDate} onChangeText={setDueDate} placeholder="2026-12-30" icon="calendar-outline" />
       <InputField
         label="Mô tả"
         multiline
@@ -103,8 +101,10 @@ export const U32InviteMembersScreen: React.FC = () => {
 // 33. Cài đặt nhóm
 export const U33GroupSettingsScreen: React.FC = () => {
   const { navigate, showToast,selectedGroupId } = useNav();
-  const [group,setGroup]=useState<StudyGroup|null>(null);const [name,setName]=useState('');const [description,setDescription]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
-  useEffect(()=>{if(!selectedGroupId)return;let active=true;api.groups.get(selectedGroupId).then(result=>{if(active){setGroup(result);setName(result.name);setDescription(result.description)}}).catch(()=>{if(active)setError('Không tải được nhóm.')});return()=>{active=false}},[selectedGroupId]);
+  const [group,setGroup]=useState<StudyGroup|null>(null);const [members,setMembers]=useState<GroupMember[]>([]);const [showTransfer,setShowTransfer]=useState(false);const [name,setName]=useState('');const [description,setDescription]=useState('');const [requireApproval,setRequireApproval]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  useEffect(()=>{if(!selectedGroupId)return;let active=true;Promise.all([api.groups.get(selectedGroupId),api.groups.members(selectedGroupId)]).then(([result,m])=>{if(active){setGroup(result);setName(result.name);setDescription(result.description);setRequireApproval(Boolean(result.requireApproval));setMembers(m.items)}}).catch(()=>{if(active)setError('Không tải được nhóm.')});return()=>{active=false}},[selectedGroupId]);
+  const transferTo=async(member:GroupMember)=>{if(!group||busy)return;try{setBusy(true);await api.groups.transferOwner(group.id,member.accountId);showToast(`Đã chuyển quyền trưởng nhóm cho ${member.displayName}`);setShowTransfer(false);const [updated,m]=await Promise.all([api.groups.get(group.id),api.groups.members(group.id)]);setGroup(updated);setMembers(m.items)}catch{showToast('Không thể chuyển quyền trưởng nhóm.')}finally{setBusy(false)}};
+  const candidates=members.filter(m=>m.role!=='owner');
   return (
     <ScreenShell
       title="Cài đặt nhóm"
@@ -113,7 +113,7 @@ export const U33GroupSettingsScreen: React.FC = () => {
           <PrimaryButton
             title={busy?'Đang lưu...':'Lưu thay đổi'}
             icon="checkmark"
-            onPress={async()=>{if(!group)return;try{setBusy(true);await api.groups.update(group.id,{name,description});showToast('Đã lưu cài đặt nhóm')}catch{showToast('Không lưu được nhóm hoặc bạn không có quyền.')}finally{setBusy(false)}}}
+            onPress={async()=>{if(!group)return;try{setBusy(true);await api.groups.update(group.id,{name,description,requireApproval});showToast('Đã lưu cài đặt nhóm')}catch{showToast('Không lưu được nhóm hoặc bạn không có quyền.')}finally{setBusy(false)}}}
           />
           <DangerOutlineButton
             title="Rời nhóm"
@@ -130,8 +130,9 @@ export const U33GroupSettingsScreen: React.FC = () => {
         <ToggleRow
           icon="person-add-outline"
           iconColor={COLORS.warning}
-          title="Cho phép thành viên thêm việc"
-          defaultValue={false}
+          title="Yêu cầu duyệt thành viên mới"
+          value={requireApproval}
+          onValueChange={setRequireApproval}
         />
         <ToggleRow
           icon="alarm-outline"
@@ -145,8 +146,22 @@ export const U33GroupSettingsScreen: React.FC = () => {
           icon="swap-horizontal-outline"
           iconColor={COLORS.teal}
           title="Chuyển quyền trưởng nhóm"
-          onPress={() => showToast('Chọn thành viên nhận quyền trưởng nhóm')}
+          subtitle={group?.role==='owner'?(candidates.length?`Chọn trong ${candidates.length} thành viên`:'Chưa có thành viên khác trong nhóm'):'Chỉ trưởng nhóm hiện tại mới được chuyển'}
+          onPress={() => {
+            if (group?.role !== 'owner') { showToast('Chỉ trưởng nhóm hiện tại mới được chuyển quyền'); return; }
+            if (candidates.length === 0) { showToast('Cần ít nhất 1 thành viên khác để chuyển quyền'); return; }
+            setShowTransfer((prev) => !prev);
+          }}
         />
+        {showTransfer && candidates.map((m) => (
+          <ListRow
+            key={m.accountId}
+            icon="person-outline"
+            title={m.displayName}
+            subtitle="Chạm để chuyển quyền trưởng nhóm"
+            onPress={() => void transferTo(m)}
+          />
+        ))}
       </Card>
     </ScreenShell>
   );

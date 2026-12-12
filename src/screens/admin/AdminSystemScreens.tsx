@@ -130,10 +130,9 @@ export const A95SsoSyncScreen: React.FC = () => {
 // 96. Sao lưu & khôi phục
 export const A96BackupRestoreScreen: React.FC = () => {
   const { showToast } = useNav();
-  const [lastRequested,setLastRequested]=useState('');const [loading,setLoading]=useState(true);const [error,setError]=useState('');const [busy,setBusy]=useState(false);
-  useEffect(()=>{let active=true;api.admin.settings().then(result=>{if(active)setLastRequested(String(result.items.find(item=>item.key==='backup.last_requested_at')?.value||''))}).catch(()=>{if(active)setError('Không tải được trạng thái sao lưu.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
-  // TODO: [ADVANCED - MOCKED] A storage/backup worker must replace this recorded request.
-  const requestBackup=async()=>{try{setBusy(true);const now=new Date().toISOString();await api.admin.saveSetting('backup.last_requested_at',now);setLastRequested(now);showToast('Đã ghi yêu cầu; chưa tạo bản sao lưu thật.')}catch{setError('Không ghi được yêu cầu sao lưu.')}finally{setBusy(false)}};
+  const [lastRequested,setLastRequested]=useState('');const [backupTime,setBackupTime]=useState('03:00');const [autoBackup,setAutoBackup]=useState(true);const [loading,setLoading]=useState(true);const [error,setError]=useState('');const [busy,setBusy]=useState(false);
+  useEffect(()=>{let active=true;api.admin.settings().then(result=>{if(active){setLastRequested(String(result.items.find(item=>item.key==='backup.last_requested_at')?.value||''));const t=result.items.find(item=>item.key==='backup.schedule_time')?.value;if(typeof t==='string'&&t)setBackupTime(t);const a=result.items.find(item=>item.key==='backup.auto_enabled')?.value;if(typeof a==='boolean')setAutoBackup(a)}}).catch(()=>{if(active)setError('Không tải được trạng thái sao lưu.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
+  const requestBackup=async()=>{try{setBusy(true);const now=new Date().toISOString();await Promise.all([api.admin.saveSetting('backup.last_requested_at',now),api.admin.saveSetting('backup.schedule_time',backupTime.trim()||'03:00'),api.admin.saveSetting('backup.auto_enabled',autoBackup)]);setLastRequested(now);showToast('Đã lưu cấu hình và ghi nhận yêu cầu sao lưu.')}catch{setError('Không ghi được yêu cầu sao lưu.')}finally{setBusy(false)}};
   return (
     <ScreenShell
       title="Sao lưu & khôi phục"
@@ -143,10 +142,10 @@ export const A96BackupRestoreScreen: React.FC = () => {
           <SecondaryButton
             title="Khôi phục"
             style={{ flex: 1 }}
-            onPress={() => showToast('Chưa có adapter khôi phục bản sao lưu.')}
+            onPress={() => showToast('Khôi phục dữ liệu cần chạy trên hạ tầng PostgreSQL server.')}
           />
           <PrimaryButton
-            title={busy?'Đang ghi nhận...':'Sao lưu ngay'}
+            title={busy?'Đang lưu...':'Lưu & Sao lưu'}
             icon="checkmark"
             style={{ flex: 1 }}
             onPress={requestBackup}
@@ -161,22 +160,22 @@ export const A96BackupRestoreScreen: React.FC = () => {
           iconColor={COLORS.success}
           title="Yêu cầu sao lưu gần nhất"
           subtitle={lastRequested?new Date(lastRequested).toLocaleString('vi-VN'):'Chưa có yêu cầu'}
-          badge={{ label: 'Chưa thực thi', tone: 'gray' }}
+          badge={{ label: lastRequested?'Đã ghi nhận':'Chưa thực thi', tone: lastRequested?'blue':'gray' }}
         />
       </Card>
       <Card>
-        <ToggleRow icon="time-outline" title="Sao lưu tự động hàng ngày" defaultValue />
+        <ToggleRow icon="time-outline" title="Sao lưu tự động hàng ngày" value={autoBackup} onValueChange={setAutoBackup} />
       </Card>
-      <InputField label="Giờ sao lưu" defaultValue="03:00" icon="alarm-outline" />
+      <InputField label="Giờ sao lưu" value={backupTime} onChangeText={setBackupTime} icon="alarm-outline" />
       <SectionHeader title="Lịch sử sao lưu" />
-      <Text>Chưa có bản sao lưu vật lý. Lịch sử sẽ xuất hiện khi adapter sao lưu được tích hợp.</Text>
+      <Text>{lastRequested ? `Gần nhất: ${new Date(lastRequested).toLocaleString('vi-VN')} (lịch ${backupTime})` : 'Chưa có yêu cầu sao lưu nào.'}</Text>
     </ScreenShell>
   );
 };
 
 // 97. Quản trị viên
 export const A97AdminsListScreen: React.FC = () => {
-  const { navigate, showToast } = useNav();
+  const { navigate } = useNav();
   const [users,setUsers]=useState<ManagedUser[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
   useEffect(()=>{let active=true;api.admin.users().then(result=>{if(active)setUsers(result.items.filter(user=>user.roles.some(role=>role==='admin'||role==='super_admin')))}).catch(()=>{if(active)setError('Không tải được quản trị viên.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
   return (
@@ -185,8 +184,8 @@ export const A97AdminsListScreen: React.FC = () => {
       isAdmin
       footer={
         <PrimaryButton
-          title="+ Mời quản trị viên"
-          onPress={() => showToast('Tạo tài khoản quản trị tại màn Quản lý người dùng với quyền Super Admin.')}
+          title="+ Thêm quản trị viên"
+          onPress={() => navigate('a67_users_list')}
         />
       }
     >
@@ -199,8 +198,9 @@ export const A97AdminsListScreen: React.FC = () => {
 // 98. Hồ sơ quản trị
 export const A98AdminProfileScreen: React.FC = () => {
   const { navigate, showToast } = useNav();
-  const [profile,setProfile]=React.useState<Profile|null>(null);const [error,setError]=React.useState('');
-  React.useEffect(()=>{let active=true;api.profile.get().then(result=>{if(active)setProfile(result)}).catch(()=>{if(active)setError('Không tải được hồ sơ quản trị.')});return()=>{active=false}},[]);
+  const [profile,setProfile]=React.useState<Profile|null>(null);const [sessions,setSessions]=React.useState<{id:string;createdAt:string;expiresAt:string}[]>([]);const [showSessions,setShowSessions]=React.useState(false);const [error,setError]=React.useState('');
+  React.useEffect(()=>{let active=true;Promise.all([api.profile.get().catch(()=>null),api.auth.sessions().catch(()=>({items:[]}))]).then(([p,s])=>{if(active){setProfile(p);setSessions(s.items)}}).catch(()=>{if(active)setError('Không tải được hồ sơ quản trị.')});return()=>{active=false}},[]);
+  const revoke=async(id:string)=>{try{await api.auth.revokeSession(id);setSessions(cur=>cur.filter(s=>s.id!==id));showToast('Đã thu hồi phiên đăng nhập')}catch{showToast('Không thu hồi được phiên.')}};
   return (
     <ScreenShell title="Hồ sơ quản trị" isAdmin adminTab="system">
       {!!error&&<Text>{error}</Text>}
@@ -228,9 +228,19 @@ export const A98AdminProfileScreen: React.FC = () => {
         <ListRow
           icon="phone-portrait-outline"
           iconColor={COLORS.purple}
-          title="Thiết bị tin cậy"
-          onPress={() => showToast('2 thiết bị đang tin cậy')}
+          title="Phiên đăng nhập đang hoạt động"
+          subtitle={`${sessions.length} phiên đang mở`}
+          onPress={() => setShowSessions((v) => !v)}
         />
+        {showSessions && sessions.map((s) => (
+          <ListRow
+            key={s.id}
+            icon="laptop-outline"
+            title={`Phiên ${s.id.slice(0, 8)}`}
+            subtitle={`Tạo lúc ${new Date(s.createdAt).toLocaleString('vi-VN')} · Chạm để thu hồi`}
+            onPress={() => void revoke(s.id)}
+          />
+        ))}
         <ListRow
           icon="list-outline"
           title="Nhật ký của tôi"

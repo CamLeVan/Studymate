@@ -53,9 +53,9 @@ export const A74CoursesListScreen: React.FC = () => {
 // 75. Thêm môn học
 export const A75AddCourseScreen: React.FC = () => {
   const { goBack, showToast,selectedCourseId } = useNav();
-  const [code,setCode]=useState('');const [title,setTitle]=useState('');const [credits,setCredits]=useState('3');const [description,setDescription]=useState('');const [saving,setSaving]=useState(false);
-  useEffect(()=>{if(!selectedCourseId)return;let active=true;api.courses.get(selectedCourseId).then(course=>{if(active){setCode(course.code);setTitle(course.title);setCredits(String(course.credits));setDescription(course.description)}}).catch(()=>showToast('Không tải được môn học.'));return()=>{active=false}},[selectedCourseId,showToast]);
-  const save=async()=>{try{setSaving(true);const payload={code:code.trim(),title:title.trim(),credits:Number(credits),description};if(!payload.code||!payload.title||!Number.isInteger(payload.credits)||payload.credits<1)throw Error('invalid');if(selectedCourseId)await api.courses.update(selectedCourseId,payload);else await api.courses.create(payload);showToast('Đã lưu môn học');goBack()}catch{showToast('Không lưu được môn học. Kiểm tra dữ liệu hoặc quyền quản trị.')}finally{setSaving(false)}};
+  const [code,setCode]=useState('');const [title,setTitle]=useState('');const [credits,setCredits]=useState('3');const [term,setTerm]=useState('HK1 26-27');const [description,setDescription]=useState('');const [saving,setSaving]=useState(false);
+  useEffect(()=>{if(!selectedCourseId)return;let active=true;api.courses.get(selectedCourseId).then(course=>{if(active){setCode(course.code);setTitle(course.title);setCredits(String(course.credits));setTerm(course.term||'HK1 26-27');setDescription(course.description)}}).catch(()=>showToast('Không tải được môn học.'));return()=>{active=false}},[selectedCourseId,showToast]);
+  const save=async()=>{try{setSaving(true);const payload={code:code.trim(),title:title.trim(),credits:Number(credits),term:term.trim()||'HK1 26-27',description};if(!payload.code||!payload.title||!Number.isInteger(payload.credits)||payload.credits<1)throw Error('invalid');if(selectedCourseId)await api.courses.update(selectedCourseId,payload);else await api.courses.create(payload);showToast('Đã lưu môn học');goBack()}catch{showToast('Không lưu được môn học. Kiểm tra dữ liệu hoặc quyền quản trị.')}finally{setSaving(false)}};
   return (
     <ScreenShell
       title="Thêm môn học"
@@ -75,7 +75,7 @@ export const A75AddCourseScreen: React.FC = () => {
           <InputField label="Số tín chỉ" value={credits} onChangeText={setCredits} icon="layers-outline" />
         </View>
         <View style={{ flex: 1 }}>
-          <InputField label="Học kỳ" defaultValue="HK1 26-27" icon="calendar-outline" />
+          <InputField label="Học kỳ" value={term} onChangeText={setTerm} icon="calendar-outline" />
         </View>
       </View>
       <SelectField label="Khoa phụ trách" value="Khoa học Máy tính" icon="business-outline" />

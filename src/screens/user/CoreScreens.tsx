@@ -488,17 +488,18 @@ export const U05GroupBoardScreen: React.FC = () => <KanbanBoardView synced={fals
 export const U06AddTaskScreen: React.FC = () => {
   const { goBack, showToast, navigate,selectedGroupId } = useNav();
   const [priority, setPriority] = useState<'Thấp' | 'Trung bình' | 'Cao'>('Trung bình');
-  const [title,setTitle]=useState('');const [description,setDescription]=useState('');const [busy,setBusy]=useState(false);
+  const [title,setTitle]=useState('');const [description,setDescription]=useState('');const [dueDate,setDueDate]=useState('');const [attachmentUrl,setAttachmentUrl]=useState('');const [members,setMembers]=useState<GroupMember[]>([]);const [assigneeId,setAssigneeId]=useState<string|undefined>(undefined);const [busy,setBusy]=useState(false);
+  useEffect(()=>{if(!selectedGroupId)return;let active=true;api.groups.members(selectedGroupId).then(r=>{if(active){setMembers(r.items);if(r.items[0])setAssigneeId(r.items[0].accountId)}}).catch(()=>undefined);return()=>{active=false}},[selectedGroupId]);
 
   return (
     <ScreenShell
       title="Thêm nhiệm vụ"
-      subtitle="Đồ án UX/UI · Nhóm 5"
+      subtitle="Tạo việc mới cho nhóm học"
       footer={
         <PrimaryButton
           title={busy?'Đang tạo...':'Tạo nhiệm vụ'}
           icon="checkmark"
-          onPress={async()=>{if(!selectedGroupId){showToast('Hãy chọn nhóm trước.');return}try{setBusy(true);await api.groups.createPost(selectedGroupId,'task',`${title.trim()}${description.trim()?` — ${description.trim()}`:''}`);showToast('Đã tạo việc nhóm');navigate('u05_group_board')}catch{showToast('Không tạo được việc nhóm.')}finally{setBusy(false)}}}
+          onPress={async()=>{if(!selectedGroupId){showToast('Hãy chọn nhóm trước.');return}try{setBusy(true);const parsedDue=dueDate.trim()?new Date(`${dueDate.trim()}T23:59:00`):undefined;await api.groups.createPost(selectedGroupId,'task',`[${priority}] ${title.trim()}${description.trim()?` — ${description.trim()}`:''}`,{assigneeId,dueAt:parsedDue&&!Number.isNaN(parsedDue.getTime())?parsedDue.toISOString():undefined,attachmentUrl:attachmentUrl.trim()||undefined});showToast('Đã tạo việc nhóm');navigate('u05_group_board')}catch{showToast('Không tạo được việc nhóm.')}finally{setBusy(false)}}}
         />
       }
     >
@@ -523,41 +524,25 @@ export const U06AddTaskScreen: React.FC = () => {
       <Card>
         <View style={[styles.rowBetween, { marginBottom: 10 }]}>
           <Text style={styles.inputLabel}>Người phụ trách</Text>
-          <PillBadge label="2 người" tone="blue" icon="people-outline" />
+          <PillBadge label={`${members.length} thành viên`} tone="blue" icon="people-outline" />
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <AvatarCircle initials="TC" size={34} color={COLORS.primary} />
-          <AvatarCircle initials="LN" size={34} color="#7A5AF8" />
-          <TouchableOpacity
-            onPress={() => showToast('Chọn thêm thành viên')}
-            style={styles.addMemberCircle}
-          >
-            <Ionicons name="add" size={18} color={COLORS.primary} />
-          </TouchableOpacity>
-          <Text style={{ fontSize: 13.5, fontWeight: '600', color: COLORS.text, marginLeft: 4 }}>
-            Triệu, Linh
-          </Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {members.map((m) => (
+            <TouchableOpacity
+              key={m.accountId}
+              onPress={() => setAssigneeId(m.accountId)}
+              style={[styles.priorityChip, assigneeId === m.accountId && { borderColor: COLORS.primary, backgroundColor: COLORS.primarySoft }]}
+            >
+              <Text style={{ fontSize: 13, fontWeight: '600', color: COLORS.text }}>{m.displayName}</Text>
+            </TouchableOpacity>
+          ))}
         </View>
       </Card>
 
-      <Card>
-        <TouchableOpacity
-          onPress={() => showToast('Chọn hạn hoàn thành')}
-          style={[styles.rowBetween, { paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border }]}
-        >
-          <View style={styles.rowIconLeft}>
-            <View style={[styles.badgeSquare, { backgroundColor: COLORS.warningSoft }]}>
-              <Ionicons name="calendar-outline" size={18} color={COLORS.warning} />
-            </View>
-            <View>
-              <Text style={styles.rowSubtitle}>Hạn hoàn thành</Text>
-              <Text style={styles.rowTitle}>Thứ Ba, 15 Th10 · 23:59</Text>
-            </View>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
-        </TouchableOpacity>
+      <InputField label="Hạn hoàn thành (YYYY-MM-DD)" value={dueDate} onChangeText={setDueDate} placeholder="2026-12-25" icon="calendar-outline" />
 
-        <View style={{ paddingTop: 12 }}>
+      <Card>
+        <View style={{ paddingTop: 4 }}>
           <Text style={[styles.inputLabel, { marginBottom: 8 }]}>Độ ưu tiên</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {(['Thấp', 'Trung bình', 'Cao'] as const).map((p) => {
@@ -588,20 +573,13 @@ export const U06AddTaskScreen: React.FC = () => {
         helper="Có thể thêm checklist sau khi tạo việc"
       />
 
-      <Card tone="purple" onPress={() => showToast('Đính kèm link Figma hoặc Brief')}>
-        <View style={styles.rowBetween}>
-          <View style={styles.rowIconLeft}>
-            <View style={[styles.badgeSquare, { backgroundColor: '#FFFFFF' }]}>
-              <Ionicons name="link-outline" size={18} color={COLORS.purple} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.rowTitle, { color: COLORS.purple }]}>Đính kèm brief hoặc Figma</Text>
-              <Text style={styles.rowSubtitle}>Giúp mọi người bắt đầu đúng ngữ cảnh</Text>
-            </View>
-          </View>
-          <Ionicons name="add" size={20} color={COLORS.purple} />
-        </View>
-      </Card>
+      <InputField
+        label="Link đính kèm (Figma / Tài liệu)"
+        value={attachmentUrl}
+        onChangeText={setAttachmentUrl}
+        placeholder="https://..."
+        icon="link-outline"
+      />
 
       <TouchableOpacity onPress={goBack} style={{ alignItems: 'center', marginTop: 4 }}>
         <Text style={{ fontSize: 13, color: COLORS.textMuted }}>Huỷ bỏ</Text>

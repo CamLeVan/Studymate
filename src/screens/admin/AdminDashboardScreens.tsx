@@ -48,10 +48,37 @@ export const A61AdminLoginScreen: React.FC = () => {
   );
 };
 
-// 62. Xác thực 2 lớp
-// TODO: [ADVANCED - MOCKED] TOTP and backup-code verification require a credential enrollment adapter.
+// 62. Xác thực 2 lớp (TOTP)
 export const A62Admin2FAScreen: React.FC = () => {
-  const { showToast } = useNav();
+  const { navigate, showToast } = useNav();
+  const [enabled, setEnabled] = useState(false);
+  const [secret, setSecret] = useState('');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api.auth.totpStatus().then((r) => { if (active) setEnabled(r.enabled); }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+  const verify = async () => {
+    try {
+      setBusy(true);
+      if (enabled) {
+        await api.auth.totpVerify(code.trim());
+        showToast('Xác thực 2 lớp thành công');
+        navigate('a64_admin_overview');
+      } else if (secret) {
+        await api.auth.totpEnable(code.trim());
+        setEnabled(true); setSecret(''); setCode('');
+        showToast('Đã kích hoạt 2FA thành công');
+      } else {
+        const res = await api.auth.totpSetup();
+        setSecret(res.secret);
+        showToast('Đã tạo khóa TOTP. Nhập mã 6 số để kích hoạt.');
+      }
+    } catch { showToast('Mã TOTP 6 số không đúng hoặc cần đăng nhập trước.'); }
+    finally { setBusy(false); }
+  };
   return (
     <ScreenShell
       title="Xác thực 2 lớp"
@@ -59,19 +86,30 @@ export const A62Admin2FAScreen: React.FC = () => {
       footer={
         <View style={{ gap: 10 }}>
           <PrimaryButton
-            title="Xác nhận"
+            title={busy ? 'Đang xử lý...' : enabled ? 'Xác nhận mã TOTP' : secret ? 'Kích hoạt 2FA' : 'Thiết lập TOTP'}
             icon="checkmark"
-            onPress={() => showToast('Xác thực 2 lớp chưa được cấu hình trên máy chủ.')}
+            onPress={verify}
           />
-          <SecondaryButton
-            title="Dùng mã dự phòng"
-            onPress={() => showToast('Nhập mã dự phòng 8 ký tự')}
-          />
+          {enabled && (
+            <SecondaryButton
+              title="Tắt 2FA"
+              onPress={async () => { try { await api.auth.totpDisable(); setEnabled(false); showToast('Đã tắt 2FA'); } catch { showToast('Không thể tắt 2FA'); } }}
+            />
+          )}
         </View>
       }
     >
       <Text style={styles.h1}>Nhập mã xác thực</Text>
-      <Text style={styles.sub}>Máy chủ chưa hỗ trợ đăng ký hoặc xác minh mã TOTP. Không có mã mẫu để sử dụng.</Text>
+      <Text style={styles.sub}>{enabled ? 'Nhập mã 6 số từ ứng dụng Authenticator để vào trang quản trị.' : 'Thiết lập khóa TOTP với Google Authenticator / Authy.'}</Text>
+      {!!secret && (
+        <Card tone="blue">
+          <Text style={{ fontWeight: '700', color: COLORS.text }}>Khóa bí mật (Base32):</Text>
+          <Text selectable style={{ marginTop: 4, color: COLORS.primary, fontWeight: '700' }}>{secret}</Text>
+        </Card>
+      )}
+      {(enabled || !!secret) && (
+        <InputField label="Mã TOTP 6 số" value={code} onChangeText={setCode} keyboardType="numeric" icon="key-outline" />
+      )}
     </ScreenShell>
   );
 };

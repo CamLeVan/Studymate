@@ -4,27 +4,28 @@ const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://127.0.0.1:3000/api/v
 const ACCESS_TOKEN_KEY = 'studymate.access-token';
 const REFRESH_TOKEN_KEY = 'studymate.refresh-token';
 export type Session = { accessToken: string; refreshToken: string; tokenType: 'Bearer'; expiresIn: number; account: { id: string; email: string; roles: string[] } };
-export type Profile={accountId:string;displayName:string;studentCode?:string;phone?:string;avatarKey?:string;timezone:string;locale:string};
-export type Course={id:string;code:string;title:string;description:string;credits:number;status:'active'|'archived'};
+export type Profile={accountId:string;displayName:string;studentCode?:string;phone?:string;dateOfBirth?:string;faculty?:string;cohort?:string;avatarKey?:string;timezone:string;locale:string};
+export type Course={id:string;code:string;title:string;description:string;credits:number;term?:string;status:'active'|'archived'};
 export type ScheduleItem={id:string;source:'course'|'personal';title:string;startsAt:string;endsAt:string;courseId?:string;location?:string;allDay:boolean};
-export type StudyGroup={id:string;name:string;description:string;inviteCode:string;memberCount:number;role:'owner'|'member'};
+export type StudyGroup={id:string;name:string;description:string;inviteCode:string;memberCount:number;role:'owner'|'member';dueAt?:string;requireApproval?:boolean};
 export type GroupMember={accountId:string;displayName:string;role:'owner'|'member';joinedAt:string};
 export type GroupInvitation={id:string;groupId:string;invitedBy:string;email:string;status:'queued_mock';createdAt:string};
-export type DocumentRecord={id:string;title:string;mimeType:string;storageKey:string;visibility:'private'|'group'|'course';moderationStatus?:'pending'|'approved'|'rejected';moderationReason?:string;createdAt:string};
+export type DocumentRecord={id:string;title:string;mimeType:string;storageKey:string;visibility:'private'|'group'|'course';moderationStatus?:'pending'|'approved'|'rejected';moderationReason?:string;sizeBytes?:number;storageProvider?:string;createdAt:string};
 export type DocumentShare={documentId:string;groupId:string;permission:'view'|'comment'|'edit';sharedBy:string;createdAt:string};
-export type MockFile={documentId:string;fileName:string;mimeType:string;downloadUrl:string;mocked:true};
-export type AssignmentRecord={id:string;title:string;courseId:string;instructions?:string;dueAt?:string;submissionStatus?:'draft'|'submitted'};
+export type MockFile={documentId:string;fileName:string;mimeType:string;downloadUrl:string;mocked:boolean;sizeBytes?:number};
+export type AssignmentRecord={id:string;title:string;courseId:string;instructions?:string;dueAt?:string;submissionStatus?:'draft'|'submitted';submissionNote?:string};
 export type AssignmentComment={id:string;assignmentId:string;authorId:string;body:string;createdAt:string};
-export type GroupPost={id:string;groupId:string;authorId:string;kind:'activity'|'task'|'chat';body:string;taskStatus?:'todo'|'in_progress'|'done';createdAt:string};
+export type GroupPost={id:string;groupId:string;authorId:string;kind:'activity'|'task'|'chat';body:string;taskStatus?:'todo'|'in_progress'|'done';assigneeId?:string;dueAt?:string;attachmentUrl?:string;createdAt:string};
 export type QuizRecord={id:string;courseId:string;title:string;opensAt:string|null;closesAt:string|null};
 export type GradeRecord={id:string;accountId:string;courseId:string;category:string;score:number;publishedAt?:string};
 export type NotificationRecord={id:string;title:string;body:string;readAt?:string;createdAt:string};
 export type SystemSetting={key:string;value:unknown;updatedAt:string};
 export type AuditRecord={id:string;actorId:string|null;action:string;subjectType:string;subjectId:string;createdAt:string};
-export type ManagedUser={id:string;email:string;status:'active'|'locked'|'pending_verification';roles:('student'|'lecturer'|'admin'|'super_admin')[]};
+export type ManagedUser={id:string;email:string;status:'active'|'locked'|'pending_verification';roles:('student'|'lecturer'|'admin'|'super_admin')[];faculty?:string;cohort?:string};
 export type BroadcastRecord={id:string;actorId:string;title:string;body:string;recipientCount:number;createdAt:string};
 export type FeedbackRecord={id:string;accountId:string;kind:'suggestion'|'bug'|'other';title:string;body:string;status:'new'|'in_progress'|'closed';response:string|null;createdAt:string;updatedAt:string};
-export type PreferenceSettings={scheduleReminders?:{classes:boolean;exams:boolean;deadlines:boolean;advanceMinutes:number};taskReminders?:{urgent:boolean;upcoming:boolean;newTask:boolean;comments:boolean;groupProgress:boolean;quietFrom:string;quietTo:string};appearance?:{language:'Tiếng Việt'|'English';theme:'Sáng'|'Tối'|'Tự động';fontSize:'Nhỏ'|'Vừa'|'Lớn'};sessionNotes?:Record<string,{body:string;remind:boolean}>};
+export type PreferenceSettings={scheduleReminders?:{classes:boolean;exams:boolean;deadlines:boolean;advanceMinutes:number};taskReminders?:{urgent:boolean;upcoming:boolean;newTask:boolean;comments:boolean;groupProgress:boolean;quietFrom:string;quietTo:string};appearance?:{language:'Tiếng Việt'|'English';theme:'Sáng'|'Tối'|'Tự động';fontSize:'Nhỏ'|'Vừa'|'Lớn';reducedMotion?:boolean;highContrast?:boolean};sessionNotes?:Record<string,{body:string;remind:boolean}>};
+export type ActiveSession={id:string;createdAt:string;expiresAt:string};
 export type ClassSection={id:string;courseId:string;code:string;capacity:number;status:'open'|'closed';lecturerId:string|null};
 export type SectionOffer=ClassSection&{enrolledCount:number;isEnrolled:boolean};
 let accessToken: string | undefined;
@@ -46,18 +47,26 @@ async function request<T>(path: string, options: RequestInit = {}, retry = true)
 export const api = {
   auth: {
     async login(email: string, password: string) { const session = await request<Session>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }); await persist(session); return session; },
-    register: (payload: { email: string; password: string }) => request<{account:{id:string;email:string;roles:string[]};verificationCode?:string}>('/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
+    register: (payload: { email: string; password: string; displayName?: string }) => request<{account:{id:string;email:string;roles:string[]};verificationCode?:string}>('/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
     verifyEmail:(code:string)=>request<void>('/auth/verify-email',{method:'POST',body:JSON.stringify({code})}),
+    resendVerification:(email:string)=>request<{accepted:boolean;verificationCode?:string}>('/auth/resend-verification',{method:'POST',body:JSON.stringify({email})}),
     requestReset:(email:string)=>request<{accepted:boolean;code?:string}>('/auth/password-reset/request',{method:'POST',body:JSON.stringify({email})}),
     confirmReset:(code:string,password:string)=>request<void>('/auth/password-reset/confirm',{method:'POST',body:JSON.stringify({code,password})}),
     changePassword:(currentPassword:string,newPassword:string)=>request<void>('/auth/password',{method:'PUT',body:JSON.stringify({currentPassword,newPassword})}),
+    totpStatus:()=>request<{enabled:boolean}>('/auth/totp'),
+    totpSetup:()=>request<{secret:string;otpauthUrl:string}>('/auth/totp/setup',{method:'POST'}),
+    totpEnable:(code:string)=>request<void>('/auth/totp/enable',{method:'POST',body:JSON.stringify({code})}),
+    totpVerify:(code:string)=>request<{valid:boolean}>('/auth/totp/verify',{method:'POST',body:JSON.stringify({code})}),
+    totpDisable:()=>request<void>('/auth/totp',{method:'DELETE'}),
+    sessions:()=>request<{items:ActiveSession[]}>('/auth/sessions'),
+    revokeSession:(id:string)=>request<void>(`/auth/sessions/${encodeURIComponent(id)}`,{method:'DELETE'}),
     async logout() { try { const refreshToken = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY); if (refreshToken) await request('/auth/logout', { method: 'POST', body: JSON.stringify({ refreshToken }) }); } finally { accessToken = undefined; await Promise.all([SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY), SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY)]); } },
   },
   profile: { get: () => request<Profile>('/me/profile'), save: (payload: Pick<Profile,'displayName'> & Partial<Profile>) => request<Profile>('/me/profile', { method: 'PUT', body: JSON.stringify(payload) }) },
   preferences:{get:()=>request<PreferenceSettings>('/me/preferences'),save:(value:PreferenceSettings)=>request<PreferenceSettings>('/me/preferences',{method:'PUT',body:JSON.stringify(value)})},
   courses: { list: (query?: string) => request<{items:Course[]}>(`/me/courses${query ? `?query=${encodeURIComponent(query)}` : ''}`),adminList:()=>request<{items:Course[]}>('/admin/courses'),get:(id:string)=>request<Course>(`/admin/courses/${encodeURIComponent(id)}`),create:(data:Omit<Course,'id'|'status'>)=>request<Course>('/admin/courses',{method:'POST',body:JSON.stringify(data)}),update:(id:string,data:Omit<Course,'id'|'status'>)=>request<Course>(`/admin/courses/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(data)}),remove:(id:string)=>request<void>(`/admin/courses/${encodeURIComponent(id)}`,{method:'DELETE'}) },
   sections:{list:()=>request<{items:ClassSection[]}>('/admin/sections'),forCourse:(courseId:string)=>request<{items:SectionOffer[]}>(`/me/courses/${encodeURIComponent(courseId)}/sections`),enroll:(id:string)=>request<void>(`/me/sections/${encodeURIComponent(id)}/enroll`,{method:'POST'}),unenroll:(id:string)=>request<void>(`/me/sections/${encodeURIComponent(id)}/enroll`,{method:'DELETE'}),get:(id:string)=>request<ClassSection>(`/admin/sections/${encodeURIComponent(id)}`),create:(data:{courseId:string;code:string;capacity:number})=>request<ClassSection>('/admin/sections',{method:'POST',body:JSON.stringify(data)}),update:(id:string,data:{code:string;capacity:number;status:'open'|'closed'})=>request<ClassSection>(`/admin/sections/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(data)}),assign:(id:string,lecturerId:string)=>request<ClassSection>(`/admin/sections/${encodeURIComponent(id)}/lecturer`,{method:'PATCH',body:JSON.stringify({lecturerId})}),remove:(id:string)=>request<void>(`/admin/sections/${encodeURIComponent(id)}`,{method:'DELETE'})},
-  schedule: { list: (from: string, to: string) => request<{items:ScheduleItem[]}>(`/me/schedule?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),createEvent:(data:{title:string;startsAt:string;endsAt:string;allDay?:boolean})=>request<ScheduleItem>('/me/events',{method:'POST',body:JSON.stringify(data)}),createCourseSession:(data:{title:string;courseId:string;startsAt:string;endsAt:string;location?:string})=>request<ScheduleItem>('/admin/course-sessions',{method:'POST',body:JSON.stringify(data)}),adminList:(from:string,to:string)=>request<{items:ScheduleItem[]}>(`/admin/course-sessions?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),updateCourseSession:(id:string,data:{title:string;startsAt:string;endsAt:string;location?:string})=>request<ScheduleItem>(`/admin/course-sessions/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(data)}),removeCourseSession:(id:string)=>request<void>(`/admin/course-sessions/${encodeURIComponent(id)}`,{method:'DELETE'}) },
+  schedule: { list: (from: string, to: string) => request<{items:ScheduleItem[]}>(`/me/schedule?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),createEvent:(data:{title:string;startsAt:string;endsAt:string;allDay?:boolean;location?:string})=>request<ScheduleItem>('/me/events',{method:'POST',body:JSON.stringify(data)}),createCourseSession:(data:{title:string;courseId:string;startsAt:string;endsAt:string;location?:string})=>request<ScheduleItem>('/admin/course-sessions',{method:'POST',body:JSON.stringify(data)}),adminList:(from:string,to:string)=>request<{items:ScheduleItem[]}>(`/admin/course-sessions?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),updateCourseSession:(id:string,data:{title:string;startsAt:string;endsAt:string;location?:string})=>request<ScheduleItem>(`/admin/course-sessions/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(data)}),removeCourseSession:(id:string)=>request<void>(`/admin/course-sessions/${encodeURIComponent(id)}`,{method:'DELETE'}) },
   groups: {
     list:()=>request<{items:StudyGroup[]}>('/groups'),
     get:(id:string)=>request<StudyGroup>(`/groups/${encodeURIComponent(id)}`),
@@ -67,13 +76,14 @@ export const api = {
     adminList:()=>request<{items:StudyGroup[]}>('/admin/groups'),
     adminMembers:(id:string)=>request<{items:GroupMember[]}>(`/admin/groups/${encodeURIComponent(id)}/members`),
     adminRemove:(id:string)=>request<void>(`/admin/groups/${encodeURIComponent(id)}`,{method:'DELETE'}),
-    create:(data:{name:string;description?:string})=>request<StudyGroup>('/groups',{method:'POST',body:JSON.stringify(data)}),
-    update:(id:string,data:{name:string;description?:string})=>request<StudyGroup>(`/groups/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(data)}),
+    create:(data:{name:string;description?:string;dueAt?:string;requireApproval?:boolean})=>request<StudyGroup>('/groups',{method:'POST',body:JSON.stringify(data)}),
+    update:(id:string,data:{name:string;description?:string;dueAt?:string;requireApproval?:boolean})=>request<StudyGroup>(`/groups/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(data)}),
     remove:(id:string)=>request<void>(`/groups/${encodeURIComponent(id)}`,{method:'DELETE'}),
     leave:(id:string)=>request<void>(`/groups/${encodeURIComponent(id)}/membership`,{method:'DELETE'}),
+    transferOwner:(id:string,newOwnerAccountId:string)=>request<void>(`/groups/${encodeURIComponent(id)}/owner`,{method:'PATCH',body:JSON.stringify({newOwnerAccountId})}),
     joinByCode:(code:string)=>request<void>('/groups/join',{method:'POST',body:JSON.stringify({code})}),
     posts:(id:string)=>request<{items:GroupPost[]}>(`/groups/${encodeURIComponent(id)}/posts`),
-    createPost:(id:string,kind:GroupPost['kind'],body:string)=>request<GroupPost>(`/groups/${encodeURIComponent(id)}/posts`,{method:'POST',body:JSON.stringify({kind,body})}),
+    createPost:(id:string,kind:GroupPost['kind'],body:string,extra?:{assigneeId?:string;dueAt?:string;attachmentUrl?:string})=>request<GroupPost>(`/groups/${encodeURIComponent(id)}/posts`,{method:'POST',body:JSON.stringify({kind,body,...extra})}),
     updateTaskStatus:(id:string,postId:string,status:'todo'|'in_progress'|'done')=>request<GroupPost>(`/groups/${encodeURIComponent(id)}/posts/${encodeURIComponent(postId)}/status`,{method:'PATCH',body:JSON.stringify({status})}),
   },
   documents:{
@@ -82,7 +92,8 @@ export const api = {
     unbookmark:(id:string)=>request<void>(`/documents/${encodeURIComponent(id)}/bookmark`,{method:'DELETE'}),
     shares:(id:string)=>request<{items:DocumentShare[]}>(`/documents/${encodeURIComponent(id)}/shares`),
     share:(id:string,groupId:string,permission:DocumentShare['permission'])=>request<DocumentShare>(`/documents/${encodeURIComponent(id)}/shares`,{method:'POST',body:JSON.stringify({groupId,permission})}),
-    mockUpload:(title:string,mimeType:string)=>request<{document:DocumentRecord;mocked:true;downloadUrl:string}>('/documents/mock-upload',{method:'POST',body:JSON.stringify({title,mimeType})}),
+    upload:(data:{title:string;mimeType:string;contentBase64:string;visibility?:'private'|'group'|'course'})=>request<{document:DocumentRecord;mocked:boolean;storageProvider:string;sizeBytes:number}>('/documents/upload',{method:'POST',body:JSON.stringify(data)}),
+    mockUpload:(title:string,mimeType:string)=>request<{document:DocumentRecord;mocked:boolean;downloadUrl:string}>('/documents/mock-upload',{method:'POST',body:JSON.stringify({title,mimeType})}),
     mockDownload:(id:string)=>request<MockFile>(`/documents/${encodeURIComponent(id)}/mock-download`),
     adminList:()=>request<{items:DocumentRecord[]}>('/admin/documents'),
     moderate:(id:string,status:'approved'|'rejected',reason?:string)=>request<DocumentRecord>(`/admin/documents/${encodeURIComponent(id)}/moderation`,{method:'PATCH',body:JSON.stringify({status,reason})}),
@@ -98,8 +109,8 @@ export const api = {
     create:(data:{courseId:string;title:string;instructions?:string;dueAt?:string})=>request<AssignmentRecord>('/assignments',{method:'POST',body:JSON.stringify(data)}),
     update:(id:string,data:{title:string;instructions?:string;dueAt?:string})=>request<AssignmentRecord>(`/assignments/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(data)}),
     remove:(id:string)=>request<void>(`/assignments/${encodeURIComponent(id)}`,{method:'DELETE'}),
-    start:(id:string)=>request<void>(`/assignments/${encodeURIComponent(id)}/start`,{method:'POST'}),
-    submit:(id:string)=>request<void>(`/assignments/${encodeURIComponent(id)}/submit`,{method:'POST'}),
+    start:(id:string,note?:string)=>request<void>(`/assignments/${encodeURIComponent(id)}/start`,{method:'POST',...(note!==undefined?{body:JSON.stringify({note})}:{})}),
+    submit:(id:string,note?:string)=>request<void>(`/assignments/${encodeURIComponent(id)}/submit`,{method:'POST',...(note!==undefined?{body:JSON.stringify({note})}:{})}),
     comments:(id:string)=>request<{items:AssignmentComment[]}>(`/assignments/${encodeURIComponent(id)}/comments`),
     comment:(id:string,body:string)=>request<AssignmentComment>(`/assignments/${encodeURIComponent(id)}/comments`,{method:'POST',body:JSON.stringify({body})}),
   },
