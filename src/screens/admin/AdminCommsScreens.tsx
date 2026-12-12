@@ -11,7 +11,6 @@ import {
   SecondaryButton,
   SectionHeader,
   SegmentedTabs,
-  ToggleRow,
 } from '../../components/ui';
 import { useNav } from '../../navigation/NavigationContext';
 import { COLORS } from '../../theme/tokens';
@@ -52,11 +51,7 @@ export const A88SendBroadcastScreen: React.FC = () => {
         onAction={() => navigate('a90_notification_templates')}
       />
       <SegmentedTabs items={['Tất cả', 'Theo khoa', 'Theo lớp']} active={target} onChange={setTarget} />
-      <Text>Thông báo được lưu vào hộp thư trong ứng dụng. Push và email đang dùng adapter giả lập.</Text>
-      <Card>
-        <ToggleRow icon="calendar-outline" title="Hẹn giờ gửi" defaultValue={false} />
-        <CheckboxRow label="Gửi kèm email" defaultChecked />
-      </Card>
+      <Text>Thông báo được gửi ngay vào hộp thư của toàn bộ tài khoản đang hoạt động.</Text>
     </ScreenShell>
   );
 };

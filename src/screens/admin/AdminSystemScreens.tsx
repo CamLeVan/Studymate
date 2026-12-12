@@ -84,10 +84,10 @@ export const A94SystemSettingsScreen: React.FC = () => {
 // 95. Đồng bộ SSO
 export const A95SsoSyncScreen: React.FC = () => {
   const { showToast } = useNav();
-  const [host,setHost]=useState('');const [frequency,setFrequency]=useState('');const [lastRequested,setLastRequested]=useState('');const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
-  useEffect(()=>{let active=true;api.admin.settings().then(result=>{if(active){setHost(String(result.items.find(item=>item.key==='sso.host')?.value||''));setFrequency(String(result.items.find(item=>item.key==='sso.frequency')?.value||''));setLastRequested(String(result.items.find(item=>item.key==='sso.last_requested_at')?.value||''))}}).catch(()=>{if(active)setError('Không tải được cấu hình SSO.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
+  const [host,setHost]=useState('');const [frequency,setFrequency]=useState('');const [lastRequested,setLastRequested]=useState('');const [syncTimetable,setSyncTimetable]=useState(true);const [syncStudents,setSyncStudents]=useState(true);const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  useEffect(()=>{let active=true;api.admin.settings().then(result=>{if(active){setHost(String(result.items.find(item=>item.key==='sso.host')?.value||''));setFrequency(String(result.items.find(item=>item.key==='sso.frequency')?.value||''));setLastRequested(String(result.items.find(item=>item.key==='sso.last_requested_at')?.value||''));const st=result.items.find(i=>i.key==='sso.sync_timetable')?.value;if(typeof st==='boolean')setSyncTimetable(st);const ss=result.items.find(i=>i.key==='sso.sync_students')?.value;if(typeof ss==='boolean')setSyncStudents(ss)}}).catch(()=>{if(active)setError('Không tải được cấu hình SSO.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
   // TODO: [ADVANCED - MOCKED] Replace recorded sync request with the real SSO adapter.
-  const record=async()=>{try{setBusy(true);setError('');const now=new Date().toISOString();await Promise.all([api.admin.saveSetting('sso.host',host.trim()),api.admin.saveSetting('sso.frequency',frequency.trim()),api.admin.saveSetting('sso.last_requested_at',now)]);setLastRequested(now);showToast('Đã ghi yêu cầu cấu hình; chưa đồng bộ SSO thật.')}catch{setError('Không lưu được cấu hình SSO.')}finally{setBusy(false)}};
+  const record=async()=>{try{setBusy(true);setError('');const now=new Date().toISOString();await Promise.all([api.admin.saveSetting('sso.host',host.trim()),api.admin.saveSetting('sso.frequency',frequency.trim()),api.admin.saveSetting('sso.sync_timetable',syncTimetable),api.admin.saveSetting('sso.sync_students',syncStudents),api.admin.saveSetting('sso.last_requested_at',now)]);setLastRequested(now);showToast('Đã lưu cấu hình & ghi nhận yêu cầu SSO.')}catch{setError('Không lưu được cấu hình SSO.')}finally{setBusy(false)}};
   return (
     <ScreenShell
       title="Đồng bộ SSO"
@@ -120,8 +120,8 @@ export const A95SsoSyncScreen: React.FC = () => {
       <InputField label="Máy chủ SSO" value={host} onChangeText={setHost} icon="server-outline" />
       <InputField label="Tần suất đồng bộ" value={frequency} onChangeText={setFrequency} icon="sync-outline" />
       <Card>
-        <ToggleRow icon="calendar-outline" title="Đồng bộ thời khóa biểu" defaultValue />
-        <ToggleRow icon="people-outline" iconColor={COLORS.warning} title="Đồng bộ danh sách sinh viên" defaultValue />
+        <ToggleRow icon="calendar-outline" title="Đồng bộ thời khóa biểu" value={syncTimetable} onValueChange={setSyncTimetable} />
+        <ToggleRow icon="people-outline" iconColor={COLORS.warning} title="Đồng bộ danh sách sinh viên" value={syncStudents} onValueChange={setSyncStudents} />
       </Card>
     </ScreenShell>
   );
@@ -260,7 +260,7 @@ export const A98AdminProfileScreen: React.FC = () => {
 // 99. Đổi mật khẩu Admin
 export const A99AdminChangePasswordScreen: React.FC = () => {
   const { goBack, showToast } = useNav();
-  const [current,setCurrent]=React.useState('');const [next,setNext]=React.useState('');const [confirm,setConfirm]=React.useState('');const [busy,setBusy]=React.useState(false);
+  const [current,setCurrent]=React.useState('');const [next,setNext]=React.useState('');const [confirm,setConfirm]=React.useState('');const [revokeOthers,setRevokeOthers]=React.useState(true);const [busy,setBusy]=React.useState(false);
   return (
     <ScreenShell
       title="Đổi mật khẩu"
@@ -269,7 +269,7 @@ export const A99AdminChangePasswordScreen: React.FC = () => {
         <PrimaryButton
           title={busy?'Đang cập nhật...':'Cập nhật mật khẩu'}
           icon="checkmark"
-          onPress={async()=>{if(next!==confirm){showToast('Mật khẩu xác nhận không khớp');return}try{setBusy(true);await api.auth.changePassword(current,next);showToast('Đã cập nhật mật khẩu quản trị');goBack()}catch{showToast('Không thể đổi mật khẩu')}finally{setBusy(false)}}}
+          onPress={async()=>{if(next!==confirm){showToast('Mật khẩu xác nhận không khớp');return}try{setBusy(true);await api.auth.changePassword(current,next);if(revokeOthers){const s=await api.auth.sessions().catch(()=>({items:[]}));await Promise.all(s.items.map(item=>api.auth.revokeSession(item.id).catch(()=>undefined)))}showToast('Đã cập nhật mật khẩu quản trị');goBack()}catch{showToast('Không thể đổi mật khẩu')}finally{setBusy(false)}}}
         />
       }
     >
@@ -281,7 +281,7 @@ export const A99AdminChangePasswordScreen: React.FC = () => {
         <CheckboxRow label="Có chữ hoa, chữ số và ký tự đặc biệt" defaultChecked />
       </Card>
       <Card>
-        <ToggleRow icon="shield-outline" title="Đăng xuất mọi thiết bị khác" defaultValue />
+        <ToggleRow icon="shield-outline" title="Đăng xuất mọi thiết bị khác" value={revokeOthers} onValueChange={setRevokeOthers} />
       </Card>
     </ScreenShell>
   );

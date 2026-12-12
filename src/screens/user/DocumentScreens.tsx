@@ -80,7 +80,9 @@ export const U45UploadFileScreen: React.FC = () => {
 
       <InputField label="Tên tệp" value={title} onChangeText={setTitle} icon="folder-outline" />
       <InputField label="MIME type" value={mimeType} onChangeText={setMimeType} icon="checkbox-outline" />
-      <InputField label="Nguồn lưu trữ" value="Mock Adapter cục bộ" icon="key-outline" />
+      <Card tone="blue">
+        <Text style={styles.sub}>Lưu trữ: MinIO S3 (local) + Metadata PostgreSQL</Text>
+      </Card>
 
       <Card>
         <Text style={styles.rowTitle}>{sampleSelected?'Tệp mẫu sẵn sàng':'Chưa chọn tệp mẫu'}</Text>
@@ -223,12 +225,6 @@ export const U49ShareDocScreen: React.FC = () => {
           <PillBadge label={perm} tone="blue" />
         </View>
       </Card>
-
-      <InputField
-        label="Lời nhắn"
-        multiline
-        defaultValue="Mọi người xem trước buổi họp nhé"
-      />
     </ScreenShell>
   );
 };

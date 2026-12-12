@@ -126,19 +126,12 @@ export const U33GroupSettingsScreen: React.FC = () => {
       <InputField label="Tên nhóm" value={name} onChangeText={setName} icon="people-outline" />
       <InputField label="Mô tả" value={description} onChangeText={setDescription} icon="calendar-outline" />
       <Card>
-        <ToggleRow icon="notifications-outline" title="Thông báo nhóm" defaultValue />
         <ToggleRow
           icon="person-add-outline"
           iconColor={COLORS.warning}
           title="Yêu cầu duyệt thành viên mới"
           value={requireApproval}
           onValueChange={setRequireApproval}
-        />
-        <ToggleRow
-          icon="alarm-outline"
-          iconColor={COLORS.success}
-          title="Tự động nhắc deadline"
-          defaultValue
         />
       </Card>
       <Card>

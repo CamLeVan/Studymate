@@ -242,8 +242,8 @@ export const A86ModerateDocsScreen: React.FC = () => {
 // 87. Dung lượng lưu trữ
 export const A87StorageScreen: React.FC = () => {
   const { showToast } = useNav();
-  const [docs,setDocs]=useState<DocumentRecord[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
-  useEffect(()=>{let active=true;api.documents.adminList().then(result=>{if(active)setDocs(result.items)}).catch(()=>{if(active)setError('Không tải được thống kê tài liệu.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
+  const [docs,setDocs]=useState<DocumentRecord[]>([]);const [warn90,setWarn90]=useState(true);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+  useEffect(()=>{let active=true;Promise.all([api.documents.adminList(),api.admin.settings().catch(()=>({items:[]}))]).then(([result,s])=>{if(active){setDocs(result.items);const w=s.items.find(i=>i.key==='storage.warn_90')?.value;if(typeof w==='boolean')setWarn90(w)}}).catch(()=>{if(active)setError('Không tải được thống kê tài liệu.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
   const categories=[{name:'PDF',count:docs.filter(doc=>doc.mimeType.includes('pdf')).length,color:COLORS.primary},{name:'Slide',count:docs.filter(doc=>doc.mimeType.includes('presentation')).length,color:COLORS.success},{name:'Hình ảnh',count:docs.filter(doc=>doc.mimeType.startsWith('image/')).length,color:COLORS.purple},{name:'Khác',count:docs.filter(doc=>!doc.mimeType.includes('pdf')&&!doc.mimeType.includes('presentation')&&!doc.mimeType.startsWith('image/')).length,color:COLORS.warning}];
   return (
     <ScreenShell
@@ -283,7 +283,7 @@ export const A87StorageScreen: React.FC = () => {
       </Card>
 
       <Card>
-        <ToggleRow icon="alert-circle-outline" title="Cảnh báo khi dùng trên 90%" defaultValue />
+        <ToggleRow icon="alert-circle-outline" title="Cảnh báo khi dùng trên 90%" value={warn90} onValueChange={(v)=>{setWarn90(v);void api.admin.saveSetting('storage.warn_90',v).then(()=>showToast('Đã lưu cài đặt cảnh báo dung lượng')).catch(()=>showToast('Không lưu được cài đặt.'))}} />
       </Card>
     </ScreenShell>
   );

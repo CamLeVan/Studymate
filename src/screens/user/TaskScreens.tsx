@@ -60,7 +60,6 @@ export const U38EditTaskScreen: React.FC = () => {
           } catch { showToast('Không cập nhật được trạng thái bài tập.'); }
         }}
       />
-      <InputField label="Người phụ trách" placeholder="Theo lớp học đã đăng ký" icon="person-outline" />
       <InputField
         label="Ghi chú"
         multiline

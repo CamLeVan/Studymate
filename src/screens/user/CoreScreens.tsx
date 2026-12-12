@@ -819,8 +819,8 @@ export const U10GroupsListScreen: React.FC = () => {
 
 // 11. Tham gia nhóm
 export const U11JoinGroupScreen: React.FC = () => {
-  const { navigate, showToast } = useNav();
-  const [code,setCode]=useState('');const [busy,setBusy]=useState(false);
+  const { navigate, showToast, setSelectedGroupId } = useNav();
+  const [code,setCode]=useState('');const [newGroupName,setNewGroupName]=useState('');const [busy,setBusy]=useState(false);
   return (
     <ScreenShell
       title="Tham gia nhóm"
@@ -844,7 +844,22 @@ export const U11JoinGroupScreen: React.FC = () => {
         </View>
       </Card>
       <SectionHeader title="Hoặc tạo nhóm mới" />
-      <InputField label="Tên nhóm" placeholder="Tên đồ án / môn học" icon="folder-open-outline" />
+      <InputField label="Tên nhóm" value={newGroupName} onChangeText={setNewGroupName} placeholder="Tên đồ án / môn học" icon="folder-open-outline" />
+      <SecondaryButton
+        title={busy ? 'Đang tạo...' : 'Tạo nhóm nhanh'}
+        icon="add-circle-outline"
+        onPress={async () => {
+          if (!newGroupName.trim()) { showToast('Nhập tên nhóm trước khi tạo.'); return; }
+          try {
+            setBusy(true);
+            const g = await api.groups.create({ name: newGroupName.trim() });
+            setSelectedGroupId(g.id);
+            showToast('Đã tạo nhóm mới');
+            navigate('u32_invite_members');
+          } catch { showToast('Không thể tạo nhóm.'); }
+          finally { setBusy(false); }
+        }}
+      />
     </ScreenShell>
   );
 };

@@ -132,12 +132,6 @@ export const A63AdminForgotScreen: React.FC = () => {
       }
     >
       <InputField label="Email quản trị" value={email} onChangeText={setEmail} icon="mail-outline" />
-      <InputField
-        label="Lý do"
-        multiline
-        defaultValue="Quên mật khẩu, cần cấp lại"
-        icon="create-outline"
-      />
     </ScreenShell>
   );
 };
