@@ -197,11 +197,26 @@ export const A85AdminDocsScreen: React.FC = () => {
 
 // 86. Kiểm duyệt tài liệu
 export const A86ModerateDocsScreen: React.FC = () => {
-  const { showToast,goBack,selectedDocumentId } = useNav();
+  const { showToast,selectedDocumentId,setSelectedDocumentId } = useNav();
+  const tabStatus:Record<string,NonNullable<DocumentRecord['moderationStatus']>>={'Chờ duyệt':'pending','Đã duyệt':'approved','Từ chối':'rejected'};
+  const statusLabel:Record<string,string>={pending:'Chờ duyệt',approved:'Đã duyệt',rejected:'Từ chối'};
+  const [docs,setDocs]=useState<DocumentRecord[]>([]);const [reason,setReason]=useState('');const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   const [tab, setTab] = useState('Chờ duyệt');
-  const [doc,setDoc]=useState<DocumentRecord|null>(null);const [reason,setReason]=useState('');const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
-  useEffect(()=>{let active=true;api.documents.adminList().then(result=>{if(active)setDoc(result.items.find(item=>item.id===selectedDocumentId)||null)}).catch(()=>{if(active)setError('Không tải được tài liệu.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[selectedDocumentId]);
-  const moderate=async(status:'approved'|'rejected')=>{if(!doc)return;try{setBusy(true);await api.documents.moderate(doc.id,status,reason);showToast(status==='approved'?'Đã duyệt tài liệu':'Đã từ chối tài liệu');goBack()}catch{showToast('Không cập nhật được trạng thái kiểm duyệt.')}finally{setBusy(false)}};
+  useEffect(()=>{let active=true;api.documents.adminList().then(result=>{if(!active)return;setDocs(result.items);
+    // When opened from a specific document, jump to the tab matching its status.
+    const initial=result.items.find(item=>item.id===selectedDocumentId);if(initial)setTab(statusLabel[initial.moderationStatus||'pending'])
+  }).catch(()=>{if(active)setError('Không tải được tài liệu.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- load once on mount
+  },[]);
+  const doc=docs.find(item=>item.id===selectedDocumentId)||null;
+  const visible=docs.filter(item=>(item.moderationStatus||'pending')===tabStatus[tab]);
+  const moderate=async(status:'approved'|'rejected')=>{
+    if(!doc){showToast('Hãy chọn một tài liệu trong danh sách.');return}
+    if(status==='rejected'&&!reason.trim()){showToast('Vui lòng nhập lý do từ chối.');return}
+    try{setBusy(true);const updated=await api.documents.moderate(doc.id,status,reason.trim()||undefined);setDocs(prev=>prev.map(item=>item.id===updated.id?updated:item));setReason('');setSelectedDocumentId('');showToast(status==='approved'?'Đã duyệt tài liệu':'Đã từ chối tài liệu')}
+    catch{showToast('Không cập nhật được trạng thái kiểm duyệt.')}
+    finally{setBusy(false)}
+  };
   return (
     <ScreenShell
       title="Kiểm duyệt tài liệu"
@@ -211,19 +226,23 @@ export const A86ModerateDocsScreen: React.FC = () => {
           <DangerOutlineButton
             title="Từ chối"
             style={{ flex: 1 }}
-            onPress={()=>moderate('rejected')}
+            onPress={()=>{if(!busy)moderate('rejected')}}
           />
           <PrimaryButton
             title="Duyệt"
             icon="checkmark"
             style={{ flex: 1 }}
-            onPress={()=>moderate('approved')}
+            onPress={()=>{if(!busy)moderate('approved')}}
           />
         </View>
       }
     >
-      <SegmentedTabs items={['Chờ duyệt', 'Đã duyệt']} active={tab} onChange={setTab} />
+      <SegmentedTabs items={['Chờ duyệt', 'Đã duyệt', 'Từ chối']} active={tab} onChange={setTab} />
       {loading&&<Text>Đang tải tài liệu...</Text>}{busy&&<Text>Đang cập nhật...</Text>}{!!error&&<Text>{error}</Text>}
+      <Card>
+        {visible.map(item=><ListRow key={item.id} icon={item.id===doc?.id?'checkmark-circle':'document-text-outline'} title={item.title} subtitle={`${item.mimeType} · ${new Date(item.createdAt).toLocaleDateString('vi-VN')}${item.moderationReason?` · ${item.moderationReason}`:''}`} badge={item.id===doc?.id?{label:'Đang chọn',tone:'blue'}:undefined} onPress={()=>{setSelectedDocumentId(item.id);setReason('')}}/>)}
+        {!loading&&!error&&visible.length===0&&<Text style={styles.sub}>Không có tài liệu {tab.toLowerCase()}.</Text>}
+      </Card>
       <Card>
         <View style={styles.rowBetween}>
           <View>
