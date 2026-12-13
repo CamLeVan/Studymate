@@ -52,6 +52,23 @@ export const RADII = {
   pill: 999,
 } as const;
 
+export const TYPOGRAPHY = {
+  micro: { fontSize: 11, lineHeight: 15 },
+  caption: { fontSize: 12, lineHeight: 17 },
+  body: { fontSize: 14, lineHeight: 20 },
+  subtitle: { fontSize: 16, lineHeight: 22 },
+  title: { fontSize: 18, lineHeight: 25 },
+  heading: { fontSize: 20, lineHeight: 28 },
+  hero: { fontSize: 24, lineHeight: 32 },
+  display: { fontSize: 28, lineHeight: 36 },
+} as const;
+
+export const FONT_SCALE = {
+  Nhỏ: 0.9,
+  Vừa: 1,
+  Lớn: 1.15,
+} as const;
+
 export const SHADOWS = {
   card: Platform.select({
     ios: {

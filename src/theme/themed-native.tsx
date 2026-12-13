@@ -16,8 +16,26 @@ export {Modal,Platform,StyleSheet} from 'react-native';
 export type {ViewStyle} from 'react-native';
 
 const DarkContext=createContext(false);
-export const ThemeProvider:React.FC<{dark:boolean;children:React.ReactNode}>=({dark,children})=><DarkContext.Provider value={dark}>{children}</DarkContext.Provider>;
+const FontScaleContext=createContext(1);
+export const ThemeProvider:React.FC<{dark:boolean;fontScale?:number;children:React.ReactNode}>=({dark,fontScale=1,children})=>(
+  <DarkContext.Provider value={dark}>
+    <FontScaleContext.Provider value={fontScale}>{children}</FontScaleContext.Provider>
+  </DarkContext.Provider>
+);
 export const useDarkPalette=()=>useContext(DarkContext);
+export const useFontScale=()=>useContext(FontScaleContext);
+
+const TYPE_SCALE=[11,12,14,16,18,20,24,28] as const;
+export function normalizeFontSize(size:number):number{
+  if(!Number.isFinite(size)||size<=0)return 14;
+  let best:number=TYPE_SCALE[0];
+  let bestDiff=Math.abs(size-best);
+  for(const step of TYPE_SCALE){
+    const diff=Math.abs(size-step);
+    if(diff<=bestDiff){best=step;bestDiff=diff}
+  }
+  return best;
+}
 
 type ColorRole='foreground'|'background'|'border'|'shadow';
 const foreground:Record<string,string>={
@@ -96,12 +114,35 @@ export function paletteStyle<T>(style:T,dark:boolean):T{
   return result as T;
 }
 
+export function textStyle<T>(style:T,dark:boolean,fontScale:number):T{
+  const themed=paletteStyle(style,dark);
+  const scale=(raw:number)=>Math.round(normalizeFontSize(raw)*fontScale*10)/10;
+  const flatten=(input:unknown):Record<string,unknown>=>{
+    if(!input)return {};
+    if(Array.isArray(input))return input.reduce<Record<string,unknown>>((acc,item)=>({...acc,...flatten(item)}),{});
+    if(typeof input==='object')return input as Record<string,unknown>;
+    return {};
+  };
+  const merged=flatten(themed);
+  const hasSize=typeof merged.fontSize==='number';
+  const hasColor=typeof merged.color==='string';
+  const nextSize=scale(hasSize?(merged.fontSize as number):14);
+  const extra:Record<string,unknown>={fontSize:nextSize};
+  if(!hasColor)extra.color=dark?'#D1DBEA':'#475467';
+  if(typeof merged.lineHeight==='number'){
+    extra.lineHeight=Math.round((merged.lineHeight as number)*fontScale);
+  }else if(!hasSize){
+    extra.lineHeight=Math.round(20*fontScale);
+  }
+  return { ...merged, ...extra } as T;
+}
+
 export const View:React.FC<React.ComponentProps<typeof NativeView>>=props=>{const dark=useDarkPalette();return <NativeView {...props} style={paletteStyle(props.style,dark)}/>};
-export const Text:React.FC<React.ComponentProps<typeof NativeText>>=props=>{const dark=useDarkPalette();return <NativeText {...props} style={paletteStyle(props.style,dark)}/>};
+export const Text:React.FC<React.ComponentProps<typeof NativeText>>=props=>{const dark=useDarkPalette();const fontScale=useFontScale();return <NativeText {...props} style={textStyle(props.style,dark,fontScale)}/>};
 export const TouchableOpacity:React.FC<React.ComponentProps<typeof NativeTouchableOpacity>>=props=>{const dark=useDarkPalette();return <NativeTouchableOpacity {...props} style={paletteStyle(props.style,dark)}/>};
 export const ScrollView:React.FC<React.ComponentProps<typeof NativeScrollView>>=props=>{const dark=useDarkPalette();return <NativeScrollView {...props} style={paletteStyle(props.style,dark)} contentContainerStyle={paletteStyle(props.contentContainerStyle,dark)}/>};
 export const KeyboardAvoidingView:React.FC<React.ComponentProps<typeof NativeKeyboardAvoidingView>>=props=>{const dark=useDarkPalette();return <NativeKeyboardAvoidingView {...props} style={paletteStyle(props.style,dark)} contentContainerStyle={paletteStyle(props.contentContainerStyle,dark)}/>};
-export const TextInput:React.FC<React.ComponentProps<typeof NativeTextInput>>=props=>{const dark=useDarkPalette();return <NativeTextInput {...props} style={paletteStyle(props.style,dark)} placeholderTextColor={paletteColor(props.placeholderTextColor,'foreground',dark)} selectionColor={paletteColor(props.selectionColor,'foreground',dark)}/>};
+export const TextInput:React.FC<React.ComponentProps<typeof NativeTextInput>>=props=>{const dark=useDarkPalette();const fontScale=useFontScale();return <NativeTextInput {...props} style={textStyle(props.style,dark,fontScale)} placeholderTextColor={paletteColor(props.placeholderTextColor,'foreground',dark)} selectionColor={paletteColor(props.selectionColor,'foreground',dark)}/>};
 export const Switch:React.FC<React.ComponentProps<typeof NativeSwitch>>=props=>{const dark=useDarkPalette();return <NativeSwitch {...props} style={paletteStyle(props.style,dark)} trackColor={props.trackColor?{false:paletteColor(props.trackColor.false,'background',dark),true:paletteColor(props.trackColor.true,'background',dark)}:undefined} thumbColor={paletteColor(props.thumbColor,'foreground',dark)}/>};
 export const SafeAreaView:React.FC<React.ComponentProps<typeof NativeSafeAreaView>>=props=>{const dark=useDarkPalette();return <NativeSafeAreaView {...props} style={paletteStyle(props.style,dark)}/>};
 export const Ionicons:React.FC<React.ComponentProps<typeof NativeIonicons>>=props=>{const dark=useDarkPalette();return <NativeIonicons {...props} color={paletteColor(props.color,'foreground',dark)} style={paletteStyle(props.style,dark)}/>};
