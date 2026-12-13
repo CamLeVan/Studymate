@@ -21,7 +21,7 @@ import { api, type AuditRecord, type DocumentRecord, type FeedbackRecord, type M
 export const A61AdminLoginScreen: React.FC = () => {
   const { navigate, showToast } = useNav();
   const [email,setEmail]=useState('');const [password,setPassword]=useState('');const [busy,setBusy]=useState(false);
-  const login=async()=>{try{setBusy(true);const session=await api.auth.login(email,password);if(!session.account.roles.some(role=>role==='admin'||role==='super_admin')){await api.auth.logout();throw Error('forbidden')}showToast('Đăng nhập quản trị thành công');navigate('a64_admin_overview')}catch{showToast('Đăng nhập quản trị thất bại hoặc không đủ quyền.')}finally{setBusy(false)}};
+  const login=async()=>{try{setBusy(true);const session=await api.auth.login(email.trim(),password);if(!session.account.roles.some(role=>role==='admin'||role==='super_admin')){await api.auth.logout();throw Error('forbidden')}showToast('Đăng nhập quản trị thành công');navigate('a64_admin_overview')}catch{showToast('Đăng nhập quản trị thất bại hoặc không đủ quyền.')}finally{setBusy(false)}};
   return (
     <ScreenShell
       title="Đăng nhập quản trị"

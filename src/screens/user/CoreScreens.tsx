@@ -68,7 +68,13 @@ export const U02LoginScreen: React.FC = () => {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const submit = async () => {
-    try { setSubmitting(true); await api.auth.login(email, password); showToast('Đăng nhập thành công'); navigate('u03_home'); }
+    try {
+      setSubmitting(true);
+      const session = await api.auth.login(email.trim(), password);
+      const isAdminAccount = session.account.roles.some((r) => r === 'admin' || r === 'super_admin');
+      showToast(isAdminAccount ? 'Đăng nhập quản trị thành công' : 'Đăng nhập thành công');
+      navigate(isAdminAccount ? 'a64_admin_overview' : 'u03_home');
+    }
     catch { showToast('Không thể đăng nhập. Kiểm tra email hoặc mật khẩu.'); }
     finally { setSubmitting(false); }
   };
@@ -158,7 +164,7 @@ export const U02LoginScreen: React.FC = () => {
 export const U03HomeScreen: React.FC = () => {
   const { navigate,setSelectedScheduleItem,setSelectedAssignmentId,setSelectedGroupId } = useNav();
   const [profile,setProfile]=useState<Profile|null>(null);const [schedule,setSchedule]=useState<ScheduleItem[]>([]);const [assignments,setAssignments]=useState<AssignmentRecord[]>([]);const [groups,setGroups]=useState<StudyGroup[]>([]);const [notifications,setNotifications]=useState<NotificationRecord[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');const [now]=useState(()=>Date.now());
-  useEffect(()=>{let active=true;Promise.all([api.profile.get(),api.schedule.list(new Date(now).toISOString(),new Date(now+7*86400000).toISOString()),api.assignments.list(),api.groups.list(),api.notifications.list()]).then(([p,s,a,g,n])=>{if(active){setProfile(p);setSchedule(s.items);setAssignments(a.items);setGroups(g.items);setNotifications(n.items)}}).catch(()=>{if(active)setError('Không tải được dữ liệu trang chủ.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[now]);
+  useEffect(()=>{let active=true;Promise.all([api.profile.get().catch(()=>null),api.schedule.list(new Date(now).toISOString(),new Date(now+7*86400000).toISOString()),api.assignments.list(),api.groups.list(),api.notifications.list()]).then(([p,s,a,g,n])=>{if(active){setProfile(p);setSchedule(s.items);setAssignments(a.items);setGroups(g.items);setNotifications(n.items)}}).catch(()=>{if(active)setError('Không tải được dữ liệu trang chủ.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[now]);
   const nextClass=schedule.find(item=>item.source==='course'&&new Date(item.endsAt).getTime()>now);
   const urgent=assignments.filter(item=>item.dueAt&&new Date(item.dueAt).getTime()>=now).sort((a,b)=>new Date(a.dueAt||0).getTime()-new Date(b.dueAt||0).getTime()).slice(0,2);
   const unread=notifications.filter(item=>!item.readAt).length;

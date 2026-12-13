@@ -58,6 +58,7 @@ try {
 
   const profileService = new ProfileService(new PgProfileRepository(pool));
   await profileService.save(studentId, { displayName: 'QA Student', bio: 'Local QA account' });
+  await profileService.save(adminId, { displayName: 'QA Admin', bio: 'Local QA admin account' });
 
   const courseService = new CourseService(new PgCourseRepository(pool));
   const courses = await courseService.listAll();
